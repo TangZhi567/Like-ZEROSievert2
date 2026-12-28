@@ -135,7 +135,7 @@ func _process(delta: float) -> void:
 	v.sun.directional_shadow_max_distance = shadow0 * maxf(1.0, zoom)
 	v.env.volumetric_fog_enabled = false
 	v.env.fog_enabled = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	r.raid_time = 1.0
 	r.player.hp = 100.0
 	r.player.global_position = r.map.player_spawn

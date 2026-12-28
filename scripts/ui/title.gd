@@ -65,20 +65,23 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	var full := Game.screen_rect(self)
 	if backdrop:
 		_draw_backdrop_overlay()
 	else:
-		Kit.grad(self, Rect2(Vector2.ZERO, Game.VIEW), Color8(38, 46, 52), Color8(8, 10, 11))
+		Kit.grad(self, full, Color8(38, 46, 52), Color8(8, 10, 11))
 	_draw_menu()
 
 
 func _draw_backdrop_overlay() -> void:
+	var full := Game.screen_rect(self)
 	var fade: float = clamp(1.0 - t / 1.5, 0.0, 1.0)
-	draw_rect(Rect2(Vector2.ZERO, Game.VIEW), Color(0.02, 0.025, 0.03, max(fade, 0.2)))
-	_grad(Rect2(0, 0, 640, 150), 0.72, 0.0, true)
-	_grad(Rect2(0, 262, 640, 98), 0.0, 0.88, true)
-	_grad(Rect2(0, 0, 170, 360), 0.5, 0.0, false)
-	_grad(Rect2(470, 0, 170, 360), 0.0, 0.5, false)
+	draw_rect(full, Color(0.02, 0.025, 0.03, max(fade, 0.2)))
+	_grad(Rect2(full.position.x, full.position.y, full.size.x, 150), 0.72, 0.0, true)
+	_grad(Rect2(full.position.x, full.end.y - 98, full.size.x, 98), 0.0, 0.88, true)
+	var ew := clampf(full.size.x * 0.26, 150.0, 320.0)
+	_grad(Rect2(full.position.x, full.position.y, ew, full.size.y), 0.5, 0.0, false)
+	_grad(Rect2(full.end.x - ew, full.position.y, ew, full.size.y), 0.0, 0.5, false)
 
 
 ## Dark veil that fades smoothly from a to b (down the rect or across it).
@@ -110,7 +113,7 @@ func _draw_menu() -> void:
 	elif Game.save_note != "":
 		Kit.rim(self, Vector2(320, 316), Game.save_note, Color(Kit.GOLD, a), Kit.M, 0.5)
 	Kit.keys(self, Vector2(320, 333), [["WASD", "移动"], ["左键", "射击"], ["右键", "机瞄"], ["Shift", "冲刺"], ["Ctrl", "慢走"], ["R", "换弹"], ["G", "手雷"], ["V", "近战/枪托"], ["F", "手电"]], 0.5, c)
-	Kit.keys(self, Vector2(320, 347), [["E", "互动"], ["Tab", "背包"], ["K", "技能"], ["J", "任务"], ["M", "地图"], ["Esc", "暂停"], ["F11", "全屏"]], 0.5, c)
+	Kit.keys(self, Vector2(320, 347), [["E", "互动"], ["Tab", "背包"], ["K", "技能"], ["J", "任务"], ["M", "地图"], ["Z/C", "转镜头"], ["Esc", "暂停"], ["F11", "全屏"]], 0.5, c)
 
 
 func _option_rect(i: int) -> Rect2:

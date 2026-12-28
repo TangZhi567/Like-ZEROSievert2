@@ -1,6 +1,14 @@
 extends Node
 ## Bullet impacts by material: a tree (wood chips), a wall (dust / chips by wall material), a car (sparks).
 
+var bad := 0
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		bad += 1
+		AutoTest.log_msg("FAIL " + what)
+
 
 func _scene_raid() -> Raid:
 	for c in get_tree().current_scene.get_children():
@@ -95,6 +103,7 @@ func run() -> void:
 		e.process_mode = Node.PROCESS_MODE_INHERIT
 		r.player.test_aim = e.global_position + Vector2(0, -8)
 		await AutoTest.seconds(0.2)
+		var hit_hp0: float = e.hp
 		var t0: int = r.player.hitmark_ms
 		r.player.test_fire = true
 		var waited := 0.0
@@ -102,7 +111,14 @@ func run() -> void:
 			await get_tree().process_frame
 			waited += get_process_delta_time()
 		r.player.test_fire = false
-		AutoTest.log_msg("hit marker: landed=%s kill=%s armour=%s" % [str(r.player.hitmark_ms != t0), str(r.player.hitmark_kill), str(r.player.hitmark_armor)])
+		var hit_dealt: float = hit_hp0 - e.hp
+		var hit_hm: Dictionary = r.player.hit_fx.back() if not r.player.hit_fx.is_empty() else {}
+		var hit_p3: Vector3 = hit_hm.get("p3", Vector3.INF)
+		AutoTest.log_msg("hit marker: landed=%s kill=%s armour=%s | damage popup dmg=%.2f dealt=%.2f at3=%s" % [
+			str(r.player.hitmark_ms != t0), str(r.player.hitmark_kill), str(r.player.hitmark_armor),
+			float(hit_hm.get("dmg", 0.0)), hit_dealt, str(hit_p3)])
+		_check(hit_dealt > 0.0 and absf(float(hit_hm.get("dmg", 0.0)) - hit_dealt) < 0.1 and hit_p3.is_finite(),
+			"hit popup carries the damage dealt at the real hit point")
 		await AutoTest.shot("hitmark")
 		e.take_hit(9999.0, Vector2.UP, r.player, 5, e.global_position)
 		await get_tree().process_frame
@@ -212,4 +228,4 @@ func run() -> void:
 		await AutoTest.seconds(0.15)
 		AutoTest.log_msg("detect: spotted state=%d fresh=%s stinger=%s" % [wt.state, str(Time.get_ticks_msec() - wt.alert_ms < 1100), str(r.stinger_ms > 0)])
 		await AutoTest.shot("detect_spotted")
-	AutoTest.finish(0)
+	AutoTest.finish(bad)

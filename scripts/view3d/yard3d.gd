@@ -717,7 +717,8 @@ func update(dt: float) -> void:
 	for f in folk:
 		var r: Rig3D = f[0]
 		var sp := view.cam.unproject_position(r.position)
-		r.visible = sp.x > -60.0 and sp.y > -60.0 and sp.x < Game.VIEW.x + 60.0 and sp.y < Game.VIEW.y + 140.0
+		var vs := Game.view_size()
+		r.visible = sp.x > -60.0 and sp.y > -60.0 and sp.x < vs.x + 60.0 and sp.y < vs.y + 140.0
 		if not r.visible:
 			continue
 		f[3] -= dt

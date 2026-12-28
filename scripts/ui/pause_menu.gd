@@ -278,7 +278,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, Game.VIEW), Color(0.012, 0.017, 0.021, 0.63))
+	draw_rect(Game.screen_rect(self), Color(0.012, 0.017, 0.021, 0.63))
 	Kit.panel(self, rect, 0.985)
 	if page == "guide":
 		_draw_guide()

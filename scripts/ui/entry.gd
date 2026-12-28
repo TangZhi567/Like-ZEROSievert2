@@ -17,6 +17,7 @@ func _ready() -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.draw.connect(_paint)
 	add_child(panel)
+	Game.fit_full(panel)
 
 
 func begin(which: String) -> void:
@@ -54,11 +55,13 @@ func _paint() -> void:
 	draw_count += 1
 	var bg := Color8(16, 21, 21)
 	var ink := Color8(39, 50, 47)
-	panel.draw_rect(Rect2(Vector2.ZERO, Game.VIEW), bg)
-	for i in range(8, 641, 24):
-		panel.draw_line(Vector2(i, 0), Vector2(i, 360), Color(ink, 0.27), 0.5)
-	for i in range(12, 361, 24):
-		panel.draw_line(Vector2(0, i), Vector2(640, i), Color(ink, 0.27), 0.5)
+	var vs := Game.view_size()
+	panel.draw_rect(Rect2(Vector2.ZERO, vs), bg)
+	for i in range(8, int(vs.x) + 1, 24):
+		panel.draw_line(Vector2(i, 0), Vector2(i, vs.y), Color(ink, 0.27), 0.5)
+	for i in range(12, int(vs.y) + 1, 24):
+		panel.draw_line(Vector2(0, i), Vector2(vs.x, i), Color(ink, 0.27), 0.5)
+	panel.draw_set_transform(((vs - Game.VIEW) * 0.5).floor())
 	var center := Vector2(482, 151)
 	for i in 13:
 		var points := PackedVector2Array()

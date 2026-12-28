@@ -25,7 +25,7 @@ var page := 0        # 0 text, 1 figures
 
 
 func _ready() -> void:
-	size = Game.VIEW
+	Game.stage(self)
 	theme = Game.theme
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	kind = Story.ending() if TEXTS.has(Story.ending()) else "truth"
@@ -76,7 +76,7 @@ func _tc(y: float, s: String, col: Color, sz := Kit.L) -> void:
 
 func _draw() -> void:
 	var dark := 1.0 - 0.45 * clampf(t / 3.0, 0.0, 1.0) if page == 0 else 0.62
-	draw_rect(Rect2(Vector2.ZERO, Game.VIEW), Color(0.015, 0.018, 0.024, dark))
+	draw_rect(Game.screen_rect(self), Color(0.015, 0.018, 0.024, dark))
 	Kit.grad(self, Rect2(0, 0, 640, 60), Color(0, 0, 0, 0.95), Color(0, 0, 0, 0))
 	Kit.grad(self, Rect2(0, 300, 640, 60), Color(0, 0, 0, 0), Color(0, 0, 0, 0.95))
 	if page == 0:

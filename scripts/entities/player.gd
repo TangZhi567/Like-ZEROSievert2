@@ -21,7 +21,7 @@ var torch := true          # F: flashlight on / off (matters after dark)
 var hitmark_ms := -100000   # last time one of our hits landed
 var hitmark_kill := false
 var hitmark_armor := false
-var hit_fx: Array = []          # per-hit-point marks {p3, ms, kill}
+var hit_fx: Array = []          # per-hit-point marks {p3, ms, kill, dmg, label}
 var _hit_sfx_ms := -100000
 var reticle_kick_ms := -100000   # last shot time; HUD expands the reticle briefly
 var test_aim_hold := false
@@ -95,7 +95,7 @@ func _physics_process(delta: float) -> void:
 	if input_enabled:
 		mv = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		if raid and raid.view3d:
-			mv = mv.rotated(-PI * 0.25)      # W is up the picture: the camera looks across the map's grid
+			mv = mv.rotated(-raid.view3d.camera_yaw())      # W is up the picture: follow the rotated camera
 	if test_move != Vector2.INF:
 		mv = test_move
 	desired_move = mv.limit_length(1.0)
@@ -254,7 +254,12 @@ func _weapon_input() -> void:
 			melee()
 		return
 	var first_trigger := trig and not weapon.trigger_was_down
-	try_fire(trig)
+	var fired: bool = try_fire(trig)
+	# Auto reload: when a shot empties the magazine, start reloading at once if
+	# there is reserve ammunition. An already-empty weapon picked from a slot
+	# waits for the next trigger press instead of reloading by itself.
+	if weapon.ammo <= 0 and not weapon.is_reloading() and (fired or first_trigger):
+		request_reload()
 	if weapon.ammo <= 0 and first_trigger and not weapon.is_reloading():
 		var other := 1 - slot_i
 		if other >= 0 and other < slots.size() and not slots[other].is_empty() and Items.get_def(slots[other]).get("melee", false):
@@ -914,14 +919,15 @@ func _use_tick(delta: float) -> void:
 
 
 ## One of our bullets / blades / grenades hurt something: queue a yellow hit X
-## at the actual 3D hit point (several enemies hit by one blast each get one).
-func hit_confirm(kill: bool, armored: bool, at3 := Vector3.INF) -> void:
+## at the actual 3D hit point (several enemies hit by one blast each get one),
+## together with the red damage number shown above that X.
+func hit_confirm(kill: bool, armored: bool, at3 := Vector3.INF, dmg := 0.0, label := "") -> void:
 	var now: int = Game.ms()
 	hitmark_ms = now
 	hitmark_kill = kill
 	hitmark_armor = armored
 	if at3.is_finite():
-		hit_fx.append({"p3": at3, "ms": now, "kill": kill})
+		hit_fx.append({"p3": at3, "ms": now, "kill": kill, "dmg": dmg, "label": label})
 		if hit_fx.size() > 24:
 			hit_fx.pop_front()
 	if now - _hit_sfx_ms >= 40:

@@ -38,6 +38,19 @@ const INFO := {
 	"jerry": [1, 1, 1, "metal"], "kettle": [1, 1, 0, ""], "pickup": [5, 2, 3, "metal"], "camptable": [2, 1, 1, "wood"],
 	"dummy": [1, 1, 1, "wood", 4], "lookout": [3, 3, 2, "wood"], "plankbench": [2, 1, 1, "wood"],
 }
+## 3D cover boxes (metres, local: +X right, +Y up, +Z front) for models whose real shape has empty
+## space under an overhead part. Bullets, shots and the crosshair are tested against these boxes
+## instead of one full-height footprint block; walking still uses the whole footprint.
+## "board" (the camp notice board): board panel at 0.80-1.84 m, roof at 1.92-2.26 m, two posts.
+## The open space below the panel and between the posts lets shots pass through.
+const COVER_BOXES := {
+	"board": [
+		{"c": Vector3(0.0, 1.31, 0.05), "s": Vector3(1.96, 1.04, 0.12), "mat": "wood"},
+		{"c": Vector3(0.0, 2.09, 0.0), "s": Vector3(2.16, 0.34, 0.74), "mat": "wood"},
+		{"c": Vector3(-0.88, 1.09, -0.02), "s": Vector3(0.14, 2.18, 0.14), "mat": "wood"},
+		{"c": Vector3(0.87, 1.01, -0.02), "s": Vector3(0.13, 2.02, 0.13), "mat": "wood"},
+	],
+}
 const WOOD := Color(0.46, 0.34, 0.23)
 const WOOD_D := Color(0.32, 0.23, 0.16)
 const WOOD_L := Color(0.6, 0.47, 0.32)

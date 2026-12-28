@@ -11,14 +11,19 @@ extends RefCounted
 ##   hit by one shotgun blast gets its own mark, and an unhit enemy under the
 ##   cursor gets none): a compact yellow diagonal X that appears and snaps
 ##   inward toward its centre, then fades. Cursor crosshair stays white.
+## - damage dealt appears just above that yellow X as a red "-6" popup, drifts
+##   up a little and fades. It uses the same actual 3D hit point, so a shotgun
+##   hitting several enemies shows one number over each hit target.
 ## All sizes are derived from physical pixels at 1080p and converted to the
 ## 640 x 360 logical UI units by Game.ui_scale.
 
 const INK := Color("10191f")
 const BASE := Color("f5f3ea")
 const HIT_TICK := Color("ffd24a")
+const HIT_DMG := Color8(255, 76, 58)
 const HIT_SECONDS := 0.20
 const KILL_SECONDS := 0.30
+const DMG_SECONDS := 0.65
 const KICK_SECONDS := 0.19
 const KICK_RISE := 0.04
 const KICK_OPEN := 2.6    # logical units the ticks jump outward on a shot
@@ -122,6 +127,28 @@ static func draw_hit_tick(cv: CanvasItem, at: Vector2, kill: bool, age: float,
 		var b: Vector2 = at + dir * (g + length)
 		cv.draw_line(a, b, ink, shadow_w, true)
 		cv.draw_line(a, b, tone, core, true)
+
+
+## How long a red damage number stays above the yellow hit X.
+static func damage_seconds() -> float:
+	return DMG_SECONDS
+
+
+## Red damage popup (e.g. "-6") just above the hit X. `at` is the same snapped
+## screen point as the X: the text clears the top arm of the X, rises slightly
+## and fades out.
+static func draw_hit_damage(cv: CanvasItem, at: Vector2, text: String, age: float,
+		ui_scale: float, screen_h: float) -> void:
+	if age < 0.0 or age >= DMG_SECONDS:
+		return
+	var left: float = DMG_SECONDS - age
+	var fade: float = smoothstep(0.0, 0.20, left)
+	var u := _unit(ui_scale, screen_h)
+	var rise: float = 3.0 * clampf(age / DMG_SECONDS, 0.0, 1.0)
+	# The X reaches about 10 reference pixels above its centre at spawn; keep
+	# the text baseline above that with a small gap.
+	var p := Vector2(at.x, at.y - 10.5 * u - 2.5 - rise)
+	Kit.rim(cv, p, text, Color(HIT_DMG, 0.98 * fade), 10, 0.5, true)
 
 
 ## Reload progress as a hairline arc just outside the crosshair.

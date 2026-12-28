@@ -30,10 +30,10 @@ var note_t := 0.0
 
 
 func _ready() -> void:
-	size = Game.VIEW
+	Game.stage(self)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = Game.theme
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	Sfx.ui("ui_open")
 	collect()
 
@@ -209,7 +209,7 @@ func _dot(c: Vector2, col: Color, r := 3.5) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, Game.VIEW), Color(0.01, 0.012, 0.014, 0.55))
+	draw_rect(Game.screen_rect(self), Color(0.01, 0.012, 0.014, 0.55))
 	Kit.panel(self, R)
 	buttons.clear()
 	var x0 := R.position.x + 10

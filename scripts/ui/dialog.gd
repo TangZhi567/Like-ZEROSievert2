@@ -26,10 +26,10 @@ const OPT := 17.0    # height of an answer
 
 
 func _ready() -> void:
-	size = Game.VIEW
+	Game.stage(self)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = Game.theme
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	Sfx.ui("ui_open")
 
 
@@ -159,7 +159,7 @@ func choose(i: int) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, Game.VIEW), Color(0.01, 0.012, 0.014, 0.5))
+	draw_rect(Game.screen_rect(self), Color(0.01, 0.012, 0.014, 0.5))
 	Kit.panel(self, rect)
 	Kit.head(self, rect, title, "滚轮 / PgUp PgDn    %d–%d / %d" % [first_line + 1, first_line + shown, line_count] if line_count > shown else "")
 	if portrait != "":

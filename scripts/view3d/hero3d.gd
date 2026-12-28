@@ -12,7 +12,8 @@ const SKIRT_C := 6                 # columns in each half of the coat tails
 const SKIRT_R := 3
 const MANTLE_C := 12               # columns all round, 0 left, 3 back, 6 right, 9 front
 const MANTLE_R := 2
-const SCARF_N := 4
+const SCARF_N := 6                 # links of each of the two long ends trailing behind
+const SCARF_I := B_SCARF - B_SKIRT
 const HANG := 3                    # mug and lantern of the big pack, lantern of the small one
 const B_SKIRT := 17
 const B_MANTLE := B_SKIRT + 2 * SKIRT_C * SKIRT_R
@@ -153,6 +154,10 @@ var arm_c := PackedVector3Array()
 var arm_a := PackedVector3Array()
 var t := 0.0
 var last := Vector3.ZERO
+# Scarf wake flow eases in and out slowly, and remembers the last travel direction, so
+# stopping does not snap the streamed tails back around his shoulders.
+var scarf_flow := 0.0
+var scarf_dir := Vector3(0.0, 0.0, 1.0)
 
 
 func _init(r: Rig3D) -> void:
@@ -186,7 +191,7 @@ func _init(r: Rig3D) -> void:
 	for c in MANTLE_C:
 		chain.call(B_MANTLE + c * MANTLE_R, MANTLE_R, P.CHEST, 2.6, 6.0, 0.30)
 	for e in 2:
-		chain.call(B_SCARF + e * SCARF_N, SCARF_N, P.CHEST, 1.0, 2.8, 0.42)
+		chain.call(B_SCARF + e * SCARF_N, SCARF_N, P.CHEST, 2.2, 80.0, 0.02)
 	sid_a.resize(N)
 	sid_b.resize(N)
 	sid_a.fill(-1)
@@ -243,9 +248,6 @@ func dress(opt: Dictionary) -> void:
 			hold[i] = 2
 		if (behind and (pack or vest)) or (ahead and vest):
 			hold[i + 1] = 1
-	if vest:                                           # the ends of the scarf are tucked in
-		for i in 2 * SCARF_N:
-			hold[B_SCARF - B_SKIRT + i] = 1
 
 
 func _tie(a: int, b: int, least: float, most: float) -> void:
@@ -332,12 +334,25 @@ func step(dt: float) -> void:
 			x[knots + i] = chest * loc[knots + i] - Vector3(0, 0.12, 0)
 			v[knots + i] = Vector3.ZERO
 	var ci := chest.affine_inverse()
+	# Scarf wake: ease the streamed shape in and out over roughly a second instead of
+	# switching it straight with speed, and keep the last heading while coasting down.
+	var run_vel := Vector3(rig.vel.x, 0.0, rig.vel.y)
+	var run_speed := run_vel.length()
+	if fresh:
+		scarf_flow = 0.0
+	var run_target := smoothstep(0.8, 4.4, run_speed)
+	if run_speed > 0.5:
+		scarf_dir = (run_vel / run_speed).normalized()
+	scarf_flow = lerpf(scarf_flow, run_target, 1.0 - exp(-dt * 2.4))
+	var scarf_side := Vector3.UP.cross(scarf_dir).normalized()
 	var old := PackedVector3Array()
 	for s in n:
 		t += h
 		# a breeze that comes and goes
 		var gust := 0.5 + 0.5 * sin(t * 0.83 + sin(t * 0.31) * 2.0)
 		var wind := Vector3(0.94, 0.0, 0.34) * (WIND * gust * gust) if rig.wind else Vector3.ZERO
+		# the two scarf ends are pressed back in his wake while he is running
+		var scarf_end := SCARF_I + 2 * SCARF_N
 		old = x.duplicate()
 		for i in knots:
 			var c := col[i]
@@ -348,6 +363,7 @@ func step(dt: float) -> void:
 				v[i] = (x[i] - old[i]) / h
 				continue
 			var mantle := c >= 2 * SKIRT_C and c < 2 * SKIRT_C + MANTLE_C
+			var scarf := i >= SCARF_I and i < scarf_end
 			var to: Vector3
 			if mantle:
 				to = chest * loc[i] if arm_w[i] == 0.0 else (chest * arm_c[i]).lerp((sleeve_l if arm_b[i] == P.ARM_L else sleeve_r) * arm_a[i], arm_w[i])
@@ -356,10 +372,30 @@ func step(dt: float) -> void:
 					v[i] = (to - old[i]) / h
 					continue
 			else:
-				to = tops[c] + (fh if legs_on else fc) * dep[i]
+				# The scarf's rest shape rides with the chest, so torso bob and roll do not tug it back and forth.
+				to = chest * loc[i] if scarf else tops[c] + (fh if legs_on else fc) * dep[i]
 				if lying > 0.0:
 					to = to.lerp((hips if legs_on else chest) * loc[i], lying)
-			var rv := v[i] - wind
+			if scarf and scarf_flow > 0.001:
+				# A wind-shaped curve behind him: a long smooth arc with one slow ripple travelling down it.
+				# The cloth follows this curve (blended in as he picks up speed), so it flows in his wake
+				# instead of whipping from side to side.
+				var seg := (i - SCARF_I) % SCARF_N
+				var strand := float(i - SCARF_I) / float(SCARF_N)
+				var u := float(seg + 1) / float(SCARF_N)
+				# Walk out the real arc length of the ribbon so every knot lies evenly on the streamed curve.
+				var arc := 0.0
+				var first_knot := SCARF_I + (0 if strand < 0.5 else SCARF_N)
+				for j in range(0, seg + 1):
+					arc += len_[first_knot + j] / 1.03
+				var ripple := sin(t * 1.4 - u * 2.0 + strand * 0.9)
+				var flutter := 1.0 + 0.01 * sin(t * 1.1 + strand * 0.5)
+				var stream := tops[c] - scarf_dir * (arc * 0.91 * flutter) + Vector3.DOWN * (arc * 0.38) \
+					+ scarf_side * (ripple * arc * 0.04) + Vector3.UP * (ripple * arc * 0.02)
+				to = to.lerp(stream, scarf_flow)
+			# Damp the ribbon against him, not against the ground, so it streams smoothly and cannot build up
+			# tension that makes it flap. The scarf ignores the ambient breeze: at rest it simply hangs.
+			var rv := v[i] - (run_vel if scarf else wind)
 			var ac := (to - q) * pull[i] - rv * (calm[i] + air[i] * rv.length())
 			if lying > 0.0:
 				ac.y -= 9.8 * lying
@@ -417,11 +453,17 @@ func step(dt: float) -> void:
 					var least := (len_[i] + len_[par[i]]) * 0.8
 					if l < least and l > 1e-5:
 						q = u2 + d * (least / l)
-				var p := ci * q                        # it lies on the chest and does not fly over the shoulders
-				var side := loc[i].x + clampf(p.x - loc[i].x, -0.1, 0.035)
-				if p.z < loc[i].z - 0.006 or p.x != side:
-					p.x = side
-					p.z = maxf(p.z, loc[i].z - 0.006)
+				# The scarf ends hang behind his back: keep them out of the torso and on the rear side,
+				# so running pulls them out into his wake instead of pinning them to the chest.
+				var p := ci * q
+				p.z = minf(p.z, -0.018)
+				var ex := p.x / 0.24
+				var ey := (p.y - 0.03) / 0.25
+				var ez := (p.z + 0.02) / 0.215
+				var el := ex * ex + ey * ey + ez * ez
+				if el < 1.0 and el > 1e-6:
+					el = 1.0 / sqrt(el)
+					p = Vector3(ex * el * 0.24, ey * el * 0.25 + 0.03, minf(ez * el * 0.215 - 0.02, -0.018))
 					q = chest * p
 			if q.y < 0.03:
 				q.y = 0.03

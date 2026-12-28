@@ -2,7 +2,7 @@ extends RefCounted
 ## Non-blocking assistance. Progress is scoped to the current save.
 const PAGES := [
 	["营地", "在营地接取第一份任务", [
-		["WASD", "移动", "按住 Shift 冲刺，营地和外环都没有敌人。"],
+		["WASD", "移动", "按住 Shift 冲刺，Z / C 转动镜头；营地和外环没有敌人。"],
 		["M", "查看地图", "金色菱形标出主线。找到林博士所在的房子。"],
 		["E", "与林博士对话", "选「任务」，再选「监听」并按 E 接受。"],
 		["Tab", "检查背包", "带上枪、匹配的子弹和药品，去大门选「战斗行动」。"]]],
@@ -152,7 +152,7 @@ func update(r: Raid, delta: float) -> void:
 		if p.global_position.distance_to(r.map.player_spawn) >= 18 or near == "scientist":
 			Game.hints["begin_walk"] = true
 		if not Game.hints.has("begin_walk"):
-			_show_step(1, "熟悉营地", "WASD", "移动几步，按住 Shift 可以冲刺。")
+			_show_step(1, "熟悉营地", "WASD", "移动几步，Z / C 转动镜头，按住 Shift 冲刺。")
 		elif not Game.hints.has("begin_map") and near != "scientist":
 			_show_step(2, "找到林博士", "M", "打开地图看金色菱形，再按 M 收起地图。")
 		else:
@@ -169,23 +169,33 @@ func draw(h, r: Raid) -> void:
 		return
 	if not r.is_hub() and (h.boss_t > 0 or not r.current_extract.is_empty() or (r.story and not r.story.task.is_empty())):
 		return
-	var x := 208.0
-	var y := 8.0
-	var box := Rect2(x, y, 319, 40)
-	Kit.plate(h, box, 1.0, Color(Kit.GOLD, 0.42))
-	h.draw_rect(Rect2(x, y, 2, box.size.y), Kit.GOLD)
+	var vs := Game.view_size()
+	var action_lines: Array = Kit.wrap(action, 218.0, Kit.S)
 	var label := "新手引导" + ("  %d/5" % step if step > 0 else "")
 	if manual:
 		label = "地图指路"
-	Kit.text(h, Vector2(x + 10, y + 14), label, Kit.GOLD, Kit.M, 0, true)
-	Kit.text(h, Vector2(x + 88, y + 14), heading, Kit.TXT, Kit.M, 0, true)
+	var distance := ceili(r.player.global_position.distance_to(target) / MapData.CELL) if manual else 0
+	var hint_w := Kit.width("%d 米" % distance, Kit.S) if manual else (maxf(Kit.width("F1", Kit.S) + 5.0, 10.0) + 3.0 + Kit.width("指南", Kit.S))
+	var head_w := 18.0 + Kit.width(label, Kit.S, true) + 6.0 + Kit.width(heading, Kit.S, true) + hint_w + 10.0
+	var cap_w := maxf(Kit.width(key, Kit.S) + 5.0, 10.0)
+	var line_w := 0.0
+	for l in action_lines:
+		line_w = maxf(line_w, Kit.width(l, Kit.S))
+	var w := clampf(maxf(head_w, 13.0 + cap_w + line_w + 9.0), 140.0, 286.0)
+	var x := clampf((vs.x - w) * 0.5, 184.0, vs.x - 94.0 - w)
+	var y := 8.0
+	var box := Rect2(x, y, w, 22.0 + (action_lines.size() - 1) * 9.2)
+	Kit.plate(h, box, 1.0, Color(Kit.GOLD, 0.42))
+	h.draw_rect(Rect2(x, y, 2, box.size.y), Kit.GOLD)
+	Kit.text(h, Vector2(x + 9, y + 8.7), label, Kit.GOLD, Kit.S, 0, true)
+	Kit.text(h, Vector2(x + 9 + Kit.width(label, Kit.S, true) + 6.0, y + 8.7), heading, Kit.TXT, Kit.S, 0, true)
 	if manual:
-		var distance := ceili(r.player.global_position.distance_to(target) / MapData.CELL)
-		Kit.text(h, Vector2(box.end.x - 9, y + 14), "%d 米" % distance, Kit.GOLD, Kit.M, 1)
+		Kit.text(h, Vector2(box.end.x - 9, y + 8.7), "%d 米" % distance, Kit.GOLD, Kit.S, 1)
 	else:
-		Kit.keys(h, Vector2(box.end.x - 9, y + 14), [["F1", "指南 / 跳过"]], 1.0, Kit.DIM)
-	var w := Kit.cap(h, Vector2(x + 10, y + 31), key, Kit.ACC)
-	Kit.text(h, Vector2(x + 16 + w, y + 31), action)
+		Kit.keys(h, Vector2(box.end.x - 9, y + 8.7), [["F1", "指南"]], 1.0, Kit.DIM)
+	Kit.cap(h, Vector2(x + 9, y + 18.4), key, Kit.ACC)
+	for i in action_lines.size():
+		Kit.text(h, Vector2(x + 9 + cap_w + 3.0, y + 18.4 + i * 9.2), action_lines[i], Kit.TXT, Kit.S)
 	if not waypoint.is_finite() or (r.player.riding() and not manual):
 		return
 	var at: Vector2 = h._to_screen(waypoint)

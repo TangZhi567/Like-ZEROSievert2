@@ -608,8 +608,6 @@ func take_hit(dmg: float, dir: Vector2, shooter: Node, pen: int, pos: Vector2, h
 	knock += dir * 40.0
 	raid.fx.blood(pos, dir, 6 + int(minf(real, 120.0) / 6.0))   # capped: a 9999 takedown is not 1600 drops
 	Sfx.play("hit_flesh", pos, -2.0)
-	if shooter == raid.player:
-		raid.fx.number(global_position + Vector2(0, -30), str(int(round(real))) if real < 1000.0 else "暗杀")
 	if randf() < real / 140.0:
 		bleed = max(bleed, 1.2)
 	_on_hurt(real, dir, shooter)
@@ -620,7 +618,7 @@ func take_hit(dmg: float, dir: Vector2, shooter: Node, pen: int, pos: Vector2, h
 		if not at3.is_finite():
 			# Melee / explosions do not pass a 3D impact point: mark the body centre.
 			at3 = Vector3(global_position.x / View3D.PXM, 1.1, global_position.y / View3D.PXM)
-		raid.player.hit_confirm(dead, armored, at3)
+		raid.player.hit_confirm(dead, armored, at3, real, "暗杀" if real >= 1000.0 else "")
 
 
 ## A visible reaction for close-range tool hits. Damage and knockback remain

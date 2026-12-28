@@ -84,6 +84,7 @@ var aid_notice := ""
 static var must_pois: Array = []   # forest POIs that have to be on the next map (story, tests)
 var power_lights: Array = []       # lamps that hang on the town's mains
 var door_bodies := {}              # id -> StaticBody2D (locked doors, RaidOps opens them)
+var cover_boxes: Array = []        # 3D opaque parts of open-frame props (board panel/roof/posts); gaps stay open to shots
 var camp_gate := Rect2()
 var ops: RaidOps = null            # doors, devices, power
 var story: RaidStory = null        # what the main line needs on this map
@@ -207,8 +208,7 @@ func _ready() -> void:
 	ray_img = Image.create(RAYS, 1, false, Image.FORMAT_RF)
 	ray_tex = ImageTexture.create_from_image(ray_img)
 	post_mat.set_shader_parameter("rays", ray_tex)
-	if not AutoTest.active:
-		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	Game.set_mouse_mode(Input.MOUSE_MODE_VISIBLE if title_mode else Input.MOUSE_MODE_CONFINED_HIDDEN)
 	start_value = _carried_value()
 	_apply_weather()
 	if use_3d and OS.get_environment("GREYPINE_NO3D") == "":
@@ -342,11 +342,13 @@ func _build_walls() -> void:
 	else:
 		# The navigation border does not provide physics for walkers or bikes:
 		# ring every raid map with a solid edge so neither the player nor AI can walk out into the void.
+		# It is an invisible boundary, not a wall: keep it off the bullet layer so shots and the
+		# crosshair are not stopped in mid-air at the undeveloped edge of the map.
 		var extent := Vector2(map.px_size())
-		_rect_collider(walls_body, Vector2(-C, extent.y * 0.5), Vector2(C * 2, extent.y + C * 4), "none")
-		_rect_collider(walls_body, Vector2(extent.x + C, extent.y * 0.5), Vector2(C * 2, extent.y + C * 4), "none")
-		_rect_collider(walls_body, Vector2(extent.x * 0.5, -C), Vector2(extent.x + C * 4, C * 2), "none")
-		_rect_collider(walls_body, Vector2(extent.x * 0.5, extent.y + C), Vector2(extent.x + C * 4, C * 2), "none")
+		_rect_collider(open_body, Vector2(-C, extent.y * 0.5), Vector2(C * 2, extent.y + C * 4), "none")
+		_rect_collider(open_body, Vector2(extent.x + C, extent.y * 0.5), Vector2(C * 2, extent.y + C * 4), "none")
+		_rect_collider(open_body, Vector2(extent.x * 0.5, -C), Vector2(extent.x + C * 4, C * 2), "none")
+		_rect_collider(open_body, Vector2(extent.x * 0.5, extent.y + C), Vector2(extent.x + C * 4, C * 2), "none")
 	# Solid navigation flags alone do not stop a CharacterBody2D from walking over a lake.
 	if map.places.has("boathouse"):
 		for y in map.ch:
@@ -485,6 +487,25 @@ func _move_prop(pr: Dictionary, new_center: Vector2) -> void:
 		pr["pos"] = new_center.round()
 
 
+## Record a model's real 3D cover parts in map space for bullets and crosshair picking.
+func _add_cover_boxes(pr: Dictionary) -> void:
+	var yaw := float(pr.get("yaw", int(pr.get("rot", 0)) * PI * 0.5))
+	var cs := cos(yaw)
+	var sn := sin(yaw)
+	var origin: Vector2 = pr.pos
+	for bx: Dictionary in Models3D.COVER_BOXES[str(pr.m)]:
+		var lc: Vector3 = bx.c
+		var ls: Vector3 = bx.s
+		cover_boxes.append({
+			"center": origin + Vector2(lc.x * cs + lc.z * sn, -lc.x * sn + lc.z * cs) * C,
+			"half": Vector2(ls.x, ls.z) * C * 0.5,
+			"yaw": yaw,
+			"bottom": lc.y - ls.y * 0.5,
+			"top": lc.y + ls.y * 0.5,
+			"mat": str(bx.get("mat", "wood")),
+		})
+
+
 func _build_props() -> void:
 	var trunks := _static_body(Actor.LAYER_SOLID | Actor.LAYER_BULLET)
 	add_child(trunks)
@@ -503,6 +524,12 @@ func _build_props() -> void:
 			"model":
 				var inf: Array = Models3D.INFO[pr.m]
 				if int(inf[2]) == 0:
+					continue
+				if Models3D.COVER_BOXES.has(str(pr.m)):
+					# Open-frame prop with real holes under/over its parts (notice board): walkers still
+					# collide with the whole footprint, but shots and the crosshair use the actual 3D parts.
+					_rect_collider(low, pr.pos, Vector2(pr.size) * C - Vector2(3, 3))
+					_add_cover_boxes(pr)
 					continue
 				var tier := int(inf[2])
 				var bd: StaticBody2D = [null, low, trunks, tall, cloth][tier]
@@ -592,7 +619,13 @@ func _build_props() -> void:
 				_rect_collider(tall, pr.pos, Vector2(float(pr.len) * C, 30), "metal", 2.8)
 			"facility":
 				var fr: Rect2i = pr.rect
-				_rect_collider(trunks, (Vector2(fr.position) + Vector2(fr.size) * 0.5) * C, Vector2(fr.size) * C, "concrete", 2.6)
+				# An unbuilt plot is an open site: its footprint still keeps walkers out, but bullets and the
+				# crosshair pass over it. Only a finished building stands in the way of a shot.
+				var built := Base.level(pr.fac) > 0
+				var fb := _static_body(Actor.LAYER_SOLID | (Actor.LAYER_BULLET if built else 0))
+				add_child(fb)
+				pr["body"] = fb
+				_rect_collider(fb, (Vector2(fr.position) + Vector2(fr.size) * 0.5) * C, Vector2(fr.size) * C, "concrete", 2.6)
 				_fac_sound(pr)
 				# flat 2D stand-in (the 3D view builds real models)
 				var fn := Node2D.new()
@@ -1347,12 +1380,12 @@ func _build_post() -> void:
 	cl.layer = 1
 	add_child(cl)
 	post_rect = ColorRect.new()
-	post_rect.size = Game.VIEW
 	post_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	post_mat = ShaderMaterial.new()
 	post_mat.shader = load("res://shaders/post.gdshader")
 	post_rect.material = post_mat
 	cl.add_child(post_rect)
+	Game.fit_full(post_rect)
 
 
 func _build_hud() -> void:
@@ -1363,6 +1396,7 @@ func _build_hud() -> void:
 	hud.raid = self
 	hud.theme = Game.theme
 	ui_layer.add_child(hud)
+	Game.fit_full(hud)
 	if aid_notice != "":
 		hud.toast.call_deferred(aid_notice, 5.0)
 
@@ -1602,6 +1636,8 @@ func on_facility_built(fid: String) -> void:
 			it.label = Base.label(fid)
 	for pr in map.props:
 		if pr.kind == "facility":
+			if pr.fac == fid and pr.has("body") and is_instance_valid(pr.body):
+				pr.body.collision_layer = Actor.LAYER_SOLID | (Actor.LAYER_BULLET if Base.level(fid) > 0 else 0)
 			if pr.fac == fid and pr.has("node2d"):
 				pr.node2d.queue_redraw()
 			_fac_sound(pr)
@@ -1631,7 +1667,7 @@ func _update_post(delta: float) -> void:
 	if view3d:
 		damage_flash = max(0.0, damage_flash - delta * 2.5)
 		return
-	var tl := (camera.get_screen_center_position() - Game.VIEW * 0.5).round()
+	var tl := (camera.get_screen_center_position() - Game.view_size() * 0.5).round()
 	var eye := player.global_position + Vector2(0, -8) - tl
 	post_mat.set_shader_parameter("eye", eye)
 	post_mat.set_shader_parameter("aim", player.aim_dir.angle())

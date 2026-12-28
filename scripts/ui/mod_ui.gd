@@ -24,12 +24,12 @@ var list_rect := Rect2(420, 32, 204, 172)
 
 
 func _ready() -> void:
-	size = Game.VIEW
+	Game.stage(self)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
 	grab_focus()
 	theme = Game.theme
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	var sl := slots()
 	sel_slot = sl[0] if not sl.is_empty() else ""
 	Sfx.ui("ui_open")
@@ -230,7 +230,7 @@ func _process(delta: float) -> void:
 
 # ================================================================== draw
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, Game.VIEW), Color(0.01, 0.012, 0.014, 0.92))
+	draw_rect(Game.screen_rect(self), Color(0.01, 0.012, 0.014, 0.92))
 	var win := Rect2(8, 8, 624, 344)
 	Kit.panel(self, win, 0.97)
 	var wd := Items.get_def(weapon_it.id)

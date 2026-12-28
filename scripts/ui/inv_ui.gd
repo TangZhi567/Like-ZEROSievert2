@@ -64,12 +64,12 @@ func _exit_tree() -> void:
 
 
 func _ready() -> void:
-	size = Game.VIEW
+	Game.stage(self)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
 	grab_focus()
 	theme = Game.theme
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	if other_box and not other_box.searched and not other_box.search_started:
 		other_box.search_started = true
 		other_box.unseen = other.items.duplicate()
@@ -625,7 +625,7 @@ func _use_under_mouse() -> void:
 
 # ================================================================== drawing
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, Game.VIEW), Color(0.01, 0.012, 0.014, 0.6))
+	draw_rect(Game.screen_rect(self), Color(0.01, 0.012, 0.014, 0.6))
 	for r: Rect2 in panels:
 		Kit.panel(self, r)
 	var w: float = 0.0

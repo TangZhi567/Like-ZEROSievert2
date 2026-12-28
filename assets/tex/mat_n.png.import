@@ -18,6 +18,7 @@ dest_files=["res://.godot/imported/mat_n.png-318aa5f0884e4e99f0e64383893738af.bp
 
 compress/mode=2
 compress/high_quality=true
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

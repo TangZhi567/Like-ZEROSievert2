@@ -42,15 +42,79 @@ func notify(text: String, col := Color8(220, 214, 192)) -> void:
 	Sfx.ui("radio", -8.0)
 
 
+var _view_seen := Vector2.ZERO
+
+
+func _corner_offset(kind: int) -> Vector2:
+	var vs := Game.view_size()
+	match kind:
+		0:
+			return Vector2.ZERO
+		1:
+			return Vector2(vs.x - Game.VIEW.x, 0.0)
+		2:
+			return Vector2(0.0, vs.y - Game.VIEW.y)
+		_:
+			return vs - Game.VIEW
+
+
+func _corners() -> Array:
+	var out: Array = []
+	for i in 4:
+		var r: Rect2 = CORNERS[i]
+		r.position += _corner_offset(i)
+		out.append(r)
+	return out
+
+
+func _layout_plates() -> void:
+	_view_seen = Game.view_size()
+	for k in 4:
+		var q: Control = plates[k]
+		q.position = _corner_offset(k)
+		q.size = Game.VIEW
+		q.queue_redraw()
+	_map_cursor.position = Vector2.ZERO
+	_map_cursor.size = _view_seen
+	_map_cursor.queue_redraw()
+	_camp_map_stamp = 0
+	queue_redraw()
+
+
+## Center of the free strip between the top-left panel and the minimap.
+func _top_center(w: float) -> float:
+	var vs := Game.view_size()
+	var lo := 184.0 + w * 0.5
+	var hi := vs.x - 94.0 - w * 0.5
+	if lo > hi:
+		return vs.x * 0.5
+	return clampf(vs.x * 0.5, lo, hi)
+
+
+## Bottom edge of the compact top-left panel, for keeping world markers clear of it.
+func _top_left_bottom() -> float:
+	if raid.is_hub():
+		return 21.0 if top_rows.is_empty() else 27.0 + top_rows.size() * 9.5
+	var n := goal_lines.size()
+	return 31.0 if n == 0 else 8.0 + 26.5 + n * 9.5
+
+
+func _map_close_rect() -> Rect2:
+	return Rect2(Game.view_size().x - 66.0, 5.0, 61.0, 23.0)
+
+
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	Game.fit_full(self)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in 4:
 		var q := Plates.new()
 		plates.append(q)
 		q.kind = k
 		q.hud = self
-		q.set_anchors_preset(Control.PRESET_FULL_RECT)
+		q.anchor_left = 0.0
+		q.anchor_top = 0.0
+		q.anchor_right = 0.0
+		q.anchor_bottom = 0.0
 		q.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		q.show_behind_parent = true
 		add_child(q)
@@ -59,6 +123,9 @@ func _ready() -> void:
 	_map_cursor.visible = false
 	_map_cursor.draw.connect(_draw_map_cursor)
 	add_child(_map_cursor)
+	_layout_plates()
+	if not get_viewport().size_changed.is_connected(_layout_plates):
+		get_viewport().size_changed.connect(_layout_plates)      # keep corners pinned even while the tree is paused
 	Game.xp_gained.connect(_on_xp)
 	Game.leveled_up.connect(_on_level)
 	Game.quest_changed.connect(_on_quest)
@@ -165,17 +232,27 @@ func _build_minimap() -> void:
 	minimap_tex = ImageTexture.create_from_image(img)
 
 
+## Camera yaw used by the map, minimap and compass (same angle as View3D).
+func _view_yaw() -> float:
+	if raid != null and raid.view3d != null:
+		return raid.view3d.camera_yaw()
+	return PI * 0.25
+
+
 ## Cells of the map -> screen, turned the way the camera looks: up on the map is up in the picture.
-static func _map_xf(at: Vector2, scale_: float, focus: Vector2) -> Transform2D:
-	var k := 0.70711 * scale_
-	var t := Transform2D(Vector2(k, k * SQUASH), Vector2(-k, k * SQUASH), Vector2.ZERO)
+func _map_xf(at: Vector2, scale_: float, focus: Vector2) -> Transform2D:
+	var c := cos(_view_yaw())
+	var s := sin(_view_yaw())
+	var t := Transform2D(Vector2(scale_ * c, scale_ * s * SQUASH), Vector2(-scale_ * s, scale_ * c * SQUASH), Vector2.ZERO)
 	t.origin = at - t * focus
 	return t
 
 
 ## Direction on the ground -> direction on the screen.
-static func _dir_on_screen(d: Vector2) -> Vector2:
-	return Vector2(d.x - d.y, (d.x + d.y) * SQUASH).normalized()
+func _dir_on_screen(d: Vector2) -> Vector2:
+	var c := cos(_view_yaw())
+	var s := sin(_view_yaw())
+	return Vector2(d.x * c - d.y * s, (d.x * s + d.y * c) * SQUASH).normalized()
 
 
 func _arrow(at: Vector2, d: Vector2, r: float, col: Color) -> void:
@@ -183,6 +260,8 @@ func _arrow(at: Vector2, d: Vector2, r: float, col: Color) -> void:
 
 
 func _process(delta: float) -> void:
+	if Game.view_size() != _view_seen:
+		_layout_plates()
 	for b in barks:
 		b.t -= delta
 	barks = barks.filter(func(b): return b.t > 0.0 and is_instance_valid(b.who) and (b.late or not b.who.get("dead")))
@@ -217,7 +296,7 @@ func _process(delta: float) -> void:
 		# independently, including while steering or reversing.
 		_map_cursor.queue_redraw()
 		var mouse := get_local_mouse_position()
-		var hover := -2 if MAP_CLOSE.has_point(mouse) else -1
+		var hover := -2 if _map_close_rect().has_point(mouse) else -1
 		for i in map_hits.size():
 			var hit := map_hits[i]
 			if hit.box.has_point(mouse) or mouse.distance_squared_to(hit.at) < 64:
@@ -250,8 +329,9 @@ func _look_behind(delta: float) -> void:
 	for m in raid.view3d.shown:
 		if is_instance_valid(m.a) and not m.a.dead and m.a != raid.player and m.a.modulate.a > 0.5 and m.a.hostile_to(raid.player):
 			pts.append(_to_screen(m.a.global_position, 12.0))
+	var corners := _corners()
 	for i in 4:
-		var c := CORNERS[i].grow(8.0)
+		var c: Rect2 = corners[i].grow(8.0)
 		for s in pts:
 			if c.has_point(s):
 				plates[i].over = true
@@ -330,8 +410,8 @@ func _show_map(show: bool) -> void:
 	map_hits.clear()
 	_camp_pins.clear()
 	_camp_map_stamp = 0
-	if raid.is_hub() and not AutoTest.active:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if show else Input.MOUSE_MODE_HIDDEN
+	if raid.is_hub():
+		Game.set_mouse_mode(Input.MOUSE_MODE_VISIBLE if show else Input.MOUSE_MODE_CONFINED_HIDDEN)
 
 
 func _map_click(ev: InputEventMouseButton) -> void:
@@ -341,7 +421,7 @@ func _map_click(ev: InputEventMouseButton) -> void:
 		Sfx.ui("ui_close")
 		_show_map(false)
 	elif ev.button_index == MOUSE_BUTTON_LEFT:
-		if MAP_CLOSE.has_point(at):
+		if _map_close_rect().has_point(at):
 			_show_map(false)
 			return
 		var best := INF
@@ -925,8 +1005,7 @@ func _on_inv_closed() -> void:
 	inv_ui = null
 	raid.ui_open = false
 	raid.player.input_enabled = true
-	if not AutoTest.active:
-		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	Game.set_mouse_mode(Input.MOUSE_MODE_CONFINED_HIDDEN)
 	raid.sync_player_from_gear()
 	var p: Player = raid.player
 	p.max_hp = Skills.max_hp()
@@ -935,19 +1014,19 @@ func _on_inv_closed() -> void:
 
 
 func _leave() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	Main.next = "hub"
 	Game.change_scene("res://scenes/main.tscn")
 
 
 func _go_outskirts() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	Main.next = "outskirts"
 	Game.change_scene("res://scenes/main.tscn")
 
 
 func _return_camp() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	Main.next = "hub"
 	Game.change_scene("res://scenes/main.tscn")
 
@@ -969,7 +1048,7 @@ func _t(pos: Vector2, s: String, col := TXT, size_ := Kit.M) -> void:
 func _to_screen(world: Vector2, up := 0.0) -> Vector2:
 	if raid.view3d:
 		return raid.view3d.screen_of(world) - Vector2(0, up)
-	return world - Vector2(0, up) - (raid.camera.get_screen_center_position() - Game.VIEW * 0.5).round()
+	return world - Vector2(0, up) - (raid.camera.get_screen_center_position() - Game.view_size() * 0.5).round()
 
 
 ## Point on the bullet plane (logic point with the gun height baked in) -> screen.
@@ -1050,7 +1129,7 @@ func _draw() -> void:
 		var tint := GOLD if valid else RED
 		cv.draw_dashed_line(_to_screen(p.global_position,12.0), at, Color(tint,0.7), 1.0, 5.0)
 		cv.draw_arc(at, 6, 0, TAU, 24, tint, 1.4, true)
-		Kit.rim(cv, (at + Vector2(0,-11)).clamp(Vector2(38,14),Vector2(602,348)), "松开 T 投石" if valid else "落点过近", tint, Kit.S, 0.5)
+		Kit.rim(cv, (at + Vector2(0,-11)).clamp(Vector2(38,14), Game.view_size() - Vector2(38,12)), "松开 T 投石" if valid else "落点过近", tint, Kit.S, 0.5)
 	if p.stone_time >= 0:
 		var t := minf(1.0, p.stone_time / Player.STONE_FLIGHT)
 		var point := _to_screen(p.stone_origin.lerp(p.stone_goal, t), 12.0 * (1.0 - t) + 90.0 * t * (1.0 - t))
@@ -1084,26 +1163,31 @@ func _draw() -> void:
 	if msg_t > 0.0:
 		var ma := clampf(msg_t / 0.3, 0.0, 1.0)
 		var w := Kit.width(msg)
-		Kit.plate(cv, Rect2(320 - w / 2 - 9, 262, w + 18, 17), ma)
-		Kit.text(cv, Vector2(320, 273.8), msg, Color(TXT, ma), Kit.M, 0.5)
-	var ny := 48.0
+		var vs := Game.view_size()
+		var mcx := vs.x * 0.5
+		var my := vs.y - 98.0
+		Kit.plate(cv, Rect2(mcx - w / 2 - 9, my, w + 18, 17), ma)
+		Kit.text(cv, Vector2(mcx, my + 11.8), msg, Color(TXT, ma), Kit.M, 0.5)
+	var ny := 44.0
 	if boss_t > 0.0 and raid.story and not raid.story.task.is_empty():      # two plates are in the way
-		ny = 74.0
+		ny = 68.0
+	var vw := Game.view_size().x
 	for i in notes.size():
 		var nt: Dictionary = notes[i]
 		var na: float = clamp(nt.t, 0.0, 1.0) * clamp((7.0 - nt.t) * 4.0, 0.0, 1.0)
-		var nw := Kit.width(nt.text)
-		var nr := Rect2(320 - nw / 2 - 11, ny + i * 18, nw + 22, 15.5)
+		var nw := Kit.width(nt.text, Kit.S)
+		var nr := Rect2(vw * 0.5 - nw / 2 - 9, ny + i * 14.5, nw + 18, 13.0)
 		Kit.plate(cv, nr, na)
-		cv.draw_rect(Rect2(nr.position, Vector2(1.8, nr.size.y)), Color(nt.col, na))
-		Kit.text(cv, Vector2(320, nr.position.y + 11), nt.text, Color(nt.col, na), Kit.M, 0.5)
+		cv.draw_rect(Rect2(nr.position, Vector2(1.6, nr.size.y)), Color(nt.col, na))
+		Kit.text(cv, Vector2(vw * 0.5, nr.position.y + 9.7), nt.text, Color(nt.col, na), Kit.S, 0.5)
 	if report_t > 0.0 and not report.is_empty():
 		var a: float = clamp(report_t, 0.0, 1.0)
-		var rr := Rect2(198, 8, 336, 25 + report.size() * Kit.LH)
+		var rcx := _top_center(336.0)
+		var rr := Rect2(rcx - 168.0, 8, 336, 18 + report.size() * 10.5)
 		Kit.plate(cv, rr, a * 1.15)
-		Kit.text(cv, rr.position + Vector2(9, 13.5), report_title, Color(ACC, a), Kit.M, 0.0, true)
+		Kit.text(cv, rr.position + Vector2(8, 11.5), report_title, Color(ACC, a), Kit.S, 0.0, true)
 		for i in report.size():
-			Kit.text(cv, rr.position + Vector2(9, 28.5 + i * Kit.LH), report[i], Color(TXT, a))
+			Kit.text(cv, rr.position + Vector2(8, 22.0 + i * 10.5), report[i], Color(TXT, a), Kit.S)
 	if raid.state == "extracted":
 		_end_screen(true)
 	elif raid.state == "dead":
@@ -1111,17 +1195,17 @@ func _draw() -> void:
 
 
 func _draw_hub_top() -> void:
-	Kit.plate(cv, Rect2(8, 8, 180, 17))
-	Kit.text(cv, Vector2(14, 20), "安全区 · 第 %d 天" % Game.day, TXT, Kit.M, 0.0, true)
-	Kit.text(cv, Vector2(182, 20), "资金 %d" % Game.money, MONEY, Kit.M, 1.0)
+	Kit.plate(cv, Rect2(8, 8, 168, 13))
+	Kit.text(cv, Vector2(13, 17.2), "安全区 · 第 %d 天" % Game.day, TXT, Kit.S, 0.0, true)
+	Kit.text(cv, Vector2(171, 17.2), "资金 %d" % Game.money, MONEY, Kit.S, 1.0)
 	if Game.ms() - top_ms > 400:      # counting the stash every frame would be a waste
 		top_ms = Game.ms()
 		_collect_top()
 	if top_rows.is_empty():
 		return
-	Kit.plate(cv, Rect2(8, 28, 180, 7 + top_rows.size() * 11.5))
+	Kit.plate(cv, Rect2(8, 23, 168, 4 + top_rows.size() * 9.5))
 	for i in top_rows.size():
-		Kit.text(cv, Vector2(14, 38.5 + i * 11.5), top_rows[i][0], top_rows[i][1], Kit.S)
+		Kit.text(cv, Vector2(13, 31 + i * 9.5), top_rows[i][0], top_rows[i][1], Kit.S)
 
 
 var top_rows: Array = []     # [text, colour]
@@ -1135,22 +1219,18 @@ func _collect_top() -> void:
 	if not st.is_empty():
 		var rd := Game.quest_ready(st.id)
 		top_rows.append(["主线 · %s" % st.name, GOLD])
-		for l in Kit.wrap(_camp_goal(st), 168.0, Kit.S):
+		for l in Kit.wrap(_camp_goal(st), 150.0, Kit.S):
 			top_rows.append([l, GREEN if rd else TXT])
-	var rest: Array = []
+	var side_total := 0
+	var side_ready := 0
 	for q in Game.quests:
 		if Quests.is_main(q.id):
 			continue
-		var pr := Game.quest_progress(q.id)
-		rest.append([Quests.get_def(q.id).name + (" " + pr if pr != "" else ""), GREEN if Game.quest_ready(q.id) else DIM])
-	rest.sort_custom(func(a, b): return a[1] == GREEN and b[1] != GREEN)
-	if rest.size() > 10:
-		var more := rest.size() - 9
-		rest = rest.slice(0, 9)
-		rest.append(["……还有 %d 个（J 日志）" % more, DIM])
-	if not rest.is_empty():
-		top_rows.append(["支线 · 委托与悬赏", ACC])
-	top_rows.append_array(rest)
+		side_total += 1
+		if Game.quest_ready(q.id):
+			side_ready += 1
+	if side_total > 0:
+		top_rows.append(["支线 %d 项%s" % [side_total, (" · 可交付 %d" % side_ready) if side_ready > 0 else "（J 日志）"], GREEN if side_ready > 0 else ACC])
 	marks.clear()
 	for q in Quests.MAIN + Quests.LIST + Game.contracts:
 		var g: String = q.giver
@@ -1213,7 +1293,8 @@ func _draw_marks() -> void:
 				if a.get_meta("npc_id", a.kind) == it.kind:
 					at = a.global_position
 			var pos := _to_screen(at, 39.0 + sin(Game.ms() * 0.004) * 1.5)
-			if pos.y < (53 + top_rows.size() * 11.5 if pos.x < 195 else 64):
+			var min_y := (_top_left_bottom() + 12.0) if pos.x < 184.0 else 64.0
+			if pos.y < min_y:
 				continue
 			Kit.rim(cv, pos, m[0], m[1], Kit.XL, 0.5, true)
 
@@ -1239,17 +1320,18 @@ func _draw_zone() -> void:
 				goal = "撤离回营地 · " + Story.line()
 	if goal != goal_src:
 		goal_src = goal
-		goal_lines = Kit.wrap("主线：" + goal, 184.0, Kit.S) if goal != "" else []
-	Kit.plate(cv, Rect2(8, 8, 196, 31 + goal_lines.size() * 11.5 + (3.0 if not goal_lines.is_empty() else 0.0)))
+		goal_lines = Kit.wrap("主线：" + goal, 158.0, Kit.S) if goal != "" else []
+	var gh := 23.0 if goal_lines.is_empty() else 26.5 + goal_lines.size() * 9.5
+	Kit.plate(cv, Rect2(8, 8, 172, gh))
 	# frozen once the raid ends (the day / weather roll over to tomorrow at that moment)
 	if raid.state == "play" or zone_hdr == "":
 		zone_hdr = raid.map.display_name + " · 第 %d 天 · %s" % [Game.day, Game.weather_text()]
-	Kit.text(cv, Vector2(14, 20), zone_hdr, TXT)
+	Kit.text(cv, Vector2(13, 17.2), zone_hdr, TXT, Kit.S, 0.0, true)
 	var left: float = max(0.0, raid.time_limit - raid.raid_time)
 	var col := TXT if left > 300 else (Color8(234, 194, 114) if left > 60 else RED)
 	if left <= 60.0 and raid.state == "play" and int(raid.raid_time * 2.0) % 2 == 0:
 		col = Color(RED, 0.45)
-	Kit.text(cv, Vector2(198, 20), raid_clock(), col, Kit.M, 1.0, true)
+	Kit.text(cv, Vector2(175, 17.2), raid_clock(), col, Kit.S, 1.0, true)
 	var best := {}
 	var bd := INF
 	for e in raid.extracts:
@@ -1260,14 +1342,14 @@ func _draw_zone() -> void:
 	if not best.is_empty():
 		var ec := _extract_col(best)
 		var tag: String = raid.extract_tag(best)
-		Kit.text(cv, Vector2(14, 33.5), "撤离", DIM, Kit.S)
-		_arrow(Vector2(39, 30.6), _dir_on_screen(best.pos - raid.player.global_position), 4.0, ec)
-		Kit.text(cv, Vector2(47, 33.5), best.name + (("（" + tag + "）") if tag != "" else ""), ec, Kit.S)
-		Kit.text(cv, Vector2(198, 33.5), "%d 米" % int(bd / 16.0), ec, Kit.S, 1.0)
+		Kit.text(cv, Vector2(13, 26.8), "撤离", DIM, Kit.S)
+		_arrow(Vector2(34, 24.2), _dir_on_screen(best.pos - raid.player.global_position), 3.4, ec)
+		Kit.text(cv, Vector2(41, 26.8), best.name + (("（" + tag + "）") if tag != "" else ""), ec, Kit.S)
+		Kit.text(cv, Vector2(175, 26.8), "%d 米" % int(bd / 16.0), ec, Kit.S, 1.0)
 	if not goal_lines.is_empty():
-		Kit.hline(cv, 14, 198, 39)
+		Kit.hline(cv, 13, 175, 31)
 	for i in goal_lines.size():
-		Kit.text(cv, Vector2(14, 50 + i * 11.5), goal_lines[i], Color(GOLD, 0.92), Kit.S)
+		Kit.text(cv, Vector2(13, 39.5 + i * 9.5), goal_lines[i], Color(GOLD, 0.92), Kit.S)
 
 
 ## Extract colour: green = free, amber = pay, steel blue = key.
@@ -1318,8 +1400,10 @@ func _draw_minimap() -> void:
 	_arrow(c, _dir_on_screen(raid.player.aim_dir), 5.2, Color(0, 0, 0, 0.6))
 	_arrow(c, _dir_on_screen(raid.player.aim_dir), 4.0, Color(0.98, 0.97, 0.92))
 	Kit.frame(cv, r, Color(0.8, 0.82, 0.74, 0.45))
-	cv.draw_rect(Rect2(r.end.x - 13.4, r.position.y + 1.2, 12.2, 10.2), Color(0.05, 0.06, 0.055, 0.72))
-	Kit.text(cv, Vector2(r.end.x - 3.4, r.position.y + 9), "北", Color(TXT, 0.85), Kit.S, 1.0)
+	# The minimap turns with the camera, so north stays a direction instead of a fixed corner.
+	var np := c + _dir_on_screen(Vector2(0, -1)) * 23.0
+	Kit.disc(cv, np, 5.2, Color(0.05, 0.06, 0.055, 0.72))
+	Kit.text(cv, np + Vector2(-Kit.width("北", Kit.S) * 0.5, 3.0), "北", Color(TXT, 0.85), Kit.S, 0.0)
 	Kit.keys(cv, Vector2(r.position.x + 3, r.end.y - 3.2), [["M", ""]], 0.0)
 
 
@@ -1335,7 +1419,8 @@ func _map_label(used: Array[Rect2], q: Vector2, s: String, col: Color, places: A
 	for pl: Array in places:
 		var at: Vector2 = q + (pl[0] as Vector2)
 		var r := Rect2(at.x - w * float(pl[1]), at.y - 7.4, w, 9.4)
-		var free := r.position.x > 4.0 and r.end.x < Game.VIEW.x - 4.0
+		var vs := Game.view_size()
+		var free := r.position.x > 4.0 and r.end.x < vs.x - 4.0 and r.position.y > 4.0 and r.end.y < vs.y - 4.0
 		var hitbox := r.grow(4.1) if raid.is_hub() else r
 		for u in used:
 			if free and u.intersects(hitbox):
@@ -1375,7 +1460,7 @@ func _draw_build_plan() -> void:
 	for item in mats:
 		var n := Base.have(item)
 		lines.append(["%s  %d/%d" % [Items.name_of(item), n, mats[item]], GREEN if n >= mats[item] else TXT])
-	var y := 338.0 - lines.size() * 12.0
+	var y := Game.view_size().y - 22.0 - lines.size() * 12.0
 	for line in lines:
 		Kit.text(cv, Vector2(14, y), line[0], line[1], Kit.S)
 		y += 12.0
@@ -1383,10 +1468,16 @@ func _draw_build_plan() -> void:
 
 func _draw_big_map() -> void:
 	map_hits.clear()
-	cv.draw_rect(Rect2(Vector2.ZERO, Game.VIEW), Color8(11, 14, 15) if raid.is_hub() else Color(0.025, 0.029, 0.031, 0.94))
+	var vs := Game.view_size()
+	cv.draw_rect(Rect2(Vector2.ZERO, vs), Color8(11, 14, 15) if raid.is_hub() else Color(0.025, 0.029, 0.031, 0.94))
 	var m: MapData = raid.map
-	var ext := (m.cw + m.ch) * 0.70711
-	var xf := _map_xf(Vector2(320, 184), minf(616.0 / ext, 318.0 / (ext * SQUASH)), Vector2(m.cw, m.ch) * 0.5)
+	var c := cos(_view_yaw())
+	var s := sin(_view_yaw())
+	var half_w := (absf(c) * m.cw + absf(s) * m.ch) * 0.5
+	var half_h := (absf(s) * m.cw + absf(c) * m.ch) * 0.5 * SQUASH
+	var map_k := minf((vs.x - 24.0) / maxf(half_w * 2.0, 1.0), (vs.y - 42.0) / maxf(half_h * 2.0, 1.0))
+	var map_c := Vector2(vs.x * 0.5, vs.y * 0.5 + 4.0)
+	var xf := _map_xf(map_c, map_k, Vector2(m.cw, m.ch) * 0.5)
 	var rim := PackedVector2Array([xf * Vector2.ZERO, xf * Vector2(m.cw, 0), xf * Vector2(m.cw, m.ch), xf * Vector2(0, m.ch), xf * Vector2.ZERO])
 	cv.draw_set_transform_matrix(xf)
 	cv.draw_texture_rect_region(minimap_tex, Rect2(0, 0, m.cw, m.ch), Rect2(MAP_PAD, MAP_PAD, m.cw, m.ch))
@@ -1398,7 +1489,7 @@ func _draw_big_map() -> void:
 	cv.draw_polyline(rim, Color(0.8, 0.82, 0.74, 0.5), 0.5, true)
 	# marks first, then the names: they keep clear of the marks and of each other
 	var pp: Vector2 = xf * (raid.player.global_position / MapData.CELL)
-	var used: Array[Rect2] = [Rect2(588, 8, 52, 62), Rect2(pp - Vector2(7, 7), Vector2(14, 14))]
+	var used: Array[Rect2] = [Rect2(vs.x - 52.0, 8, 52, 62), Rect2(pp - Vector2(7, 7), Vector2(14, 14))]
 	var beside := [[Vector2(6, 3), 0.0], [Vector2(-6, 3), 1.0], [Vector2(0, 12), 0.5], [Vector2(0, -6), 0.5], [Vector2(6, 11), 0.0], [Vector2(-6, 11), 1.0]]
 	if raid.is_hub():
 		beside = [[Vector2(10, 3), 0.0], [Vector2(-10, 3), 1.0], [Vector2(0, 18), 0.5], [Vector2(0, -14), 0.5], [Vector2(14, 18), 0.0], [Vector2(-14, 18), 1.0], [Vector2(0, -25), 0.5], [Vector2(0, 30), 0.5]]
@@ -1456,7 +1547,7 @@ func _draw_big_map() -> void:
 		_map_label(used, xf * Vector2(poi.rect.get_center()), poi.name, Color8(238, 230, 206), on)
 	for z in m.rad_zones:
 		if z.seen:
-			var up: float = z.r / MapData.CELL * minf(616.0 / ext, 318.0 / (ext * SQUASH)) * SQUASH        # above the ring or below it
+			var up: float = z.r / MapData.CELL * map_k * SQUASH        # above the ring or below it
 			_map_label(used, xf * (z.pos / MapData.CELL), "辐射", Color8(206, 214, 84), [[Vector2(up / SQUASH + 3, 3), 0.0], [Vector2(-up / SQUASH - 3, 3), 1.0], [Vector2(0, -up - 2.5), 0.5], [Vector2(0, up + 9.0), 0.5]])
 	for e in raid.friends:
 		if is_instance_valid(e) and not e.dead:
@@ -1467,8 +1558,8 @@ func _draw_big_map() -> void:
 	Kit.text(cv, Vector2(14, 22), m.display_name, TXT, Kit.L, 0.0, true)
 	if raid.is_hub():
 		Kit.keys(cv, Vector2(14, 40), [["左键", "点标记指路"], ["右键", "取消指路"]], 0.0, TXT)
-		if MAP_CLOSE.has_point(get_local_mouse_position()):
-			Kit.frame(cv, MAP_CLOSE, ACC)
+		if _map_close_rect().has_point(get_local_mouse_position()):
+			Kit.frame(cv, _map_close_rect(), ACC)
 	if not raid.is_hub():
 		var fy := 38.0
 		Kit.text(cv, Vector2(14, fy), "本局专长 · 撤离每项积 1 点", GOLD, Kit.S)
@@ -1482,19 +1573,19 @@ func _draw_big_map() -> void:
 			Kit.text(cv, Vector2(14, fy + 40), "每局 2 次 · 最远 15 米", DIM, Kit.S)
 		else:
 			Kit.text(cv, Vector2(14, fy + 28), "本区熟练度 2 解锁投石", DIM, Kit.S)
-	Kit.keys(cv, Vector2(626, 22), [["M", "关闭"]], 1.0)
+	Kit.keys(cv, Vector2(vs.x - 14.0, 22), [["M", "关闭"]], 1.0)
 	var nd := _dir_on_screen(Vector2(0, -1))       # compass
-	var cc := Vector2(606, 50)
+	var cc := Vector2(vs.x - 34.0, 50)
 	cv.draw_line(cc - nd * 9.0, cc + nd * 9.0, Color(TXT, 0.5), Kit.hair(1.5), true)
 	_arrow(cc + nd * 9.0, nd, 4.0, TXT)
 	Kit.text(cv, cc + nd * 19.0 + Vector2(0, 3), "北", TXT, Kit.S, 0.5)
 	_draw_build_plan()
 	if raid.is_outskirts():
-		Kit.text(cv, Vector2(14, 348), "安全外环 · Q 上下车，回入口按 E 返回营地", GREEN)
+		Kit.text(cv, Vector2(14, vs.y - 12.0), "安全外环 · Q 上下车，回入口按 E 返回营地", GREEN)
 	elif raid.is_hub() and not Story.step().is_empty():
-		Kit.text(cv, Vector2(14, 348), "主线 · " + _camp_goal(Story.step()), GOLD)
+		Kit.text(cv, Vector2(14, vs.y - 12.0), "主线 · " + _camp_goal(Story.step()), GOLD)
 	elif goal_src != "" and not raid.is_hub():
-		Kit.text(cv, Vector2(14, 348), "主线：" + goal_src, GOLD)
+		Kit.text(cv, Vector2(14, vs.y - 12.0), "主线：" + goal_src, GOLD)
 
 
 func _draw_vitals(p: Player) -> void:
@@ -1546,7 +1637,7 @@ func _draw_vitals(p: Player) -> void:
 		x += ww + 3.0
 	if p.use_timer > 0.0:
 		var k: float = 1.0 - p.use_timer / max(0.01, p.use_total)
-		var ur := Rect2(256, 284, 128, 24)
+		var ur := Rect2(Game.view_size().x * 0.5 - 64.0, 284, 128, 24)
 		Kit.plate(cv, ur)
 		Icons.draw(cv, Icons.tex(p.use_item), Rect2(ur.position + Vector2(4, 2.5), Vector2(24, 19)))
 		Kit.text(cv, ur.position + Vector2(34, 12), "使用 " + Items.name_of(p.use_item), TXT)
@@ -1628,23 +1719,25 @@ var intro_card := not AutoTest.active   # tests turn it on explicitly (keeps oth
 
 ## Raid start: fade in from black, then a title card with the region, day, weather and threat.
 func _draw_intro_card(t: float) -> void:
+	var vs := Game.view_size()
+	var cx := vs.x * 0.5
 	if t < 0.9:
-		cv.draw_rect(Rect2(Vector2.ZERO, Game.VIEW), Color(0.0, 0.0, 0.0, 1.0 - t / 0.9))
+		cv.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.0, 0.0, 0.0, 1.0 - t / 0.9))
 	var a: float = clamp((t - 0.5) / 0.5, 0.0, 1.0) * clamp((4.5 - t) / 0.8, 0.0, 1.0)
 	if a <= 0.0:
 		return
 	var reg: Dictionary = Regions.info(raid.map.region)
-	var y := 128.0
+	var y := vs.y * 0.356
 	var slide: float = (1.0 - clamp((t - 0.5) / 0.6, 0.0, 1.0)) * 6.0
-	Kit.rim(cv, Vector2(320, y + slide), reg.title, Color(0.94, 0.91, 0.82, a), 26, 0.5, true)
+	Kit.rim(cv, Vector2(cx, y + slide), reg.title, Color(0.94, 0.91, 0.82, a), 26, 0.5, true)
 	var lw: float = 150.0 * clamp((t - 0.7) / 0.6, 0.0, 1.0)
-	cv.draw_rect(Rect2(320 - lw / 2, y + 9, lw, Kit.hair(2.0)), Color(ACC, a * 0.9))
-	Kit.rim(cv, Vector2(320, y + 25), "%s · 第 %d 天" % [reg.sub, Game.day], Color(0.86, 0.84, 0.77, a), Kit.M, 0.5)
+	cv.draw_rect(Rect2(cx - lw / 2, y + 9, lw, Kit.hair(2.0)), Color(ACC, a * 0.9))
+	Kit.rim(cv, Vector2(cx, y + 25), "%s · 第 %d 天" % [reg.sub, Game.day], Color(0.86, 0.84, 0.77, a), Kit.M, 0.5)
 	var th := World.threat()
 	var l2 := Game.weather_text() + "    "
 	var l3: String = "威胁：" + World.THREAT_NAMES[th]
 	var tcol: Color = [Color(0.7, 0.85, 0.6), Color(0.7, 0.85, 0.6), Color(0.92, 0.75, 0.4), Color(0.95, 0.45, 0.35)][th]
-	var x2 := 320.0 - Kit.width(l2 + l3) * 0.5
+	var x2 := cx - Kit.width(l2 + l3) * 0.5
 	Kit.rim(cv, Vector2(x2, y + 39), l2, Color(0.74, 0.76, 0.71, a))
 	Kit.rim(cv, Vector2(x2 + Kit.width(l2), y + 39), l3, Color(tcol, a))
 
@@ -1762,9 +1855,10 @@ func _draw_boss(p: Player) -> void:
 		return
 	boss_lag = maxf(boss_k, boss_lag - dt * 0.35)
 	var w := 220.0
-	var r := Rect2(376 - w / 2, 24.5, w, 4.2)
+	var bx := _top_center(w)
+	var r := Rect2(bx - w / 2, 24.5, w, 4.2)
 	Kit.plate(cv, Rect2(r.position.x - 8, 8, w + 16, 26), boss_t)
-	Kit.text(cv, Vector2(376, 19.6), boss_name, Color(0.97, 0.86, 0.76, boss_t), Kit.M, 0.5, true)
+	Kit.text(cv, Vector2(bx, 19.6), boss_name, Color(0.97, 0.86, 0.76, boss_t), Kit.M, 0.5, true)
 	cv.draw_rect(r.grow(Kit.hair()), Color(0, 0, 0, 0.7 * boss_t))
 	cv.draw_rect(Rect2(r.position, Vector2(w * boss_lag, r.size.y)), Color(0.95, 0.75, 0.5, 0.8 * boss_t))
 	if boss_k > 0.0:
@@ -1780,9 +1874,10 @@ func _draw_task() -> void:
 	var blink: bool = not tk.near and int(Game.ms() / 350) % 2 == 0
 	var txt: String = "%s  %d%%" % [tk.label, int(k * 100.0)] if tk.near else "%s中断——回到设备旁边" % tk.label
 	var y := 38.0 if boss_t > 0.0 else 8.0
-	Kit.plate(cv, Rect2(258, y, 236, 26))
-	Kit.text(cv, Vector2(376, y + 11.6), txt, GOLD if tk.near else (RED if blink else Color8(234, 120, 94)), Kit.M, 0.5)
-	Kit.bar(cv, Rect2(266, y + 16.5, 220, 4.2), k, GOLD if tk.near else Color8(150, 110, 60))
+	var tx := _top_center(236.0)
+	Kit.plate(cv, Rect2(tx - 118.0, y, 236, 26))
+	Kit.text(cv, Vector2(tx, y + 11.6), txt, GOLD if tk.near else (RED if blink else Color8(234, 120, 94)), Kit.M, 0.5)
+	Kit.bar(cv, Rect2(tx - 110.0, y + 16.5, 220, 4.2), k, GOLD if tk.near else Color8(150, 110, 60))
 	if not tk.near:       # which way back
 		var sp := _to_screen(tk.pos, 30.0)
 		var c := _to_screen(raid.player.global_position, 14.0)
@@ -1823,10 +1918,11 @@ func _draw_sniper_warnings(p: Player) -> void:
 		if not (is_instance_valid(e) and not e.dead and e.glint > 0.15 and e.target == p):
 			continue
 		var sp := _to_screen(e.global_position, 32.0)
-		var vr := Rect2(Vector2(14, 14), Game.VIEW - Vector2(28, 28))
+		var vs := Game.view_size()
+		var vr := Rect2(Vector2(14, 14), vs - Vector2(28, 28))
 		if vr.has_point(sp):
 			continue
-		var c := Game.VIEW * 0.5
+		var c := vs * 0.5
 		var d := sp - c
 		var k := minf(absf((vr.size.x * 0.5) / d.x) if absf(d.x) > 0.01 else INF, absf((vr.size.y * 0.5) / d.y) if absf(d.y) > 0.01 else INF)
 		var ep := c + d * k
@@ -1841,7 +1937,9 @@ func _draw_sniper_warnings(p: Player) -> void:
 
 
 ## Centered text line.
-func _tc(y: float, s: String, col: Color, cx := 320.0) -> void:
+func _tc(y: float, s: String, col: Color, cx := -1.0) -> void:
+	if cx < 0.0:
+		cx = Game.view_size().x * 0.5
 	Kit.text(cv, Vector2(cx, y), s, col, Kit.M, 0.5)
 
 
@@ -1889,12 +1987,21 @@ func _draw_crosshair(p: Player) -> void:
 	if raid.view3d:
 		for hm in p.hit_fx:
 			var age := float(now - int(hm.ms)) / 1000.0
-			if age >= Reticle.hit_seconds(bool(hm.kill)):
+			var x_dur: float = Reticle.hit_seconds(bool(hm.kill))
+			var dmg_dur: float = Reticle.damage_seconds()
+			if age >= maxf(x_dur, dmg_dur):
 				continue
 			var sp: Vector2 = raid.view3d.screen_of3(hm.p3)
 			if sp == Vector2.INF:
 				continue
-			Reticle.draw_hit_tick(cv, Kit.snap(sp), bool(hm.kill), age, Game.ui_scale, scr_h)
+			var at: Vector2 = Kit.snap(sp)
+			if age < x_dur:
+				Reticle.draw_hit_tick(cv, at, bool(hm.kill), age, Game.ui_scale, scr_h)
+			var label := str(hm.get("label", ""))
+			var dmg := float(hm.get("dmg", 0.0))
+			if age < dmg_dur and (label != "" or dmg > 0.0):
+				var txt := label if label != "" else "-%d" % maxi(1, int(round(dmg)))
+				Reticle.draw_hit_damage(cv, at, txt, age, Game.ui_scale, scr_h)
 	if p.weapon and p.weapon.is_reloading():
 		var k: float = 1.0 - p.weapon.reloading / max(0.01, p.weapon.reload_total)
 		Reticle.draw_reload(cv, m, ring, k, Game.ui_scale, scr_h)
@@ -1910,9 +2017,12 @@ func _free_place(at: Vector2, w: float) -> Vector2:
 	var down := f.y + 16.0
 	if absf(at.x - f.x) < w * 0.5 + 9.0 and at.y > up and at.y < down:
 		at.y = up if at.y - up < down - at.y else down
-	for c in CORNERS:
+	for c in _corners():
 		if c.grow(1.0).intersects(Rect2(at.x - w * 0.5, at.y - 11.5, w, 15.0)):
 			at.y = c.end.y + 14.0 if c.position.y < 100.0 else c.position.y - 6.0
+	var vs := Game.view_size()
+	at.x = clampf(at.x, w * 0.5 + 6.0, vs.x - w * 0.5 - 6.0)
+	at.y = clampf(at.y, 14.0, vs.y - 8.0)
 	return at
 
 
@@ -1953,7 +2063,8 @@ func _draw_world_text(p: Player) -> void:
 		if gate:
 			_prompt(_to_screen(p.global_position, 42), "Q", "下车后按 E 通行", MONEY)
 		else:
-			Kit.keys(cv, Vector2(320, 328), [["W", "朝鼠标骑行"], ["A/D", "转向"], ["S", "脚撑后退"], ["Q", "下车"]], 0.5, TXT)
+			var vs := Game.view_size()
+			Kit.keys(cv, Vector2(vs.x * 0.5, vs.y - 32.0), [["W", "朝鼠标骑行"], ["A/D", "转向"], ["S", "脚撑后退"], ["Q", "下车"]], 0.5, TXT)
 	if not p.riding() and not p.dead:
 		var ride: Dictionary = raid.transport.nearby() if raid.transport else {}
 		if not ride.is_empty() and (raid.is_hub() or not intro_card or raid.raid_time >= 4.5):
@@ -1968,28 +2079,33 @@ func _draw_world_text(p: Player) -> void:
 				_prompt(_to_screen(box.global_position, 24), "E", "搜索 " + box.title)
 	if not raid.current_extract.is_empty():
 		var k: float = raid.extract_progress / raid.extract_need
-		var er := Rect2(220, 112, 200, 28)
+		var vs := Game.view_size()
+		var er := Rect2(vs.x * 0.5 - 100.0, vs.y * 0.31, 200, 28)
 		Kit.plate(cv, er)
 		if raid.extract_ok(raid.current_extract):
-			Kit.text(cv, Vector2(228, 124.5), "正在撤离：" + str(raid.current_extract.name), GREEN)
-			Kit.text(cv, Vector2(412, 124.5), "%.1f 秒" % maxf(0.0, raid.extract_need - raid.extract_progress), TXT, Kit.M, 1.0)
-			Kit.bar(cv, Rect2(228, 131, 184, 3.4), k, GREEN)
+			Kit.text(cv, Vector2(er.position.x + 8, er.position.y + 12.5), "正在撤离：" + str(raid.current_extract.name), GREEN)
+			Kit.text(cv, Vector2(er.position.x + 192, er.position.y + 12.5), "%.1f 秒" % maxf(0.0, raid.extract_need - raid.extract_progress), TXT, Kit.M, 1.0)
+			Kit.bar(cv, Rect2(er.position.x + 8, er.position.y + 19, 184, 3.4), k, GREEN)
 		else:
-			Kit.text(cv, Vector2(320, 129.5), "%s：%s" % [raid.current_extract.name, raid.extract_tag(raid.current_extract, true)], Kit.RED, Kit.M, 0.5)
+			Kit.text(cv, Vector2(er.position.x + 100, er.position.y + 17.5), "%s：%s" % [raid.current_extract.name, raid.extract_tag(raid.current_extract, true)], Kit.RED, Kit.M, 0.5)
 
 
 func _end_screen(ok: bool) -> void:
 	var a: float = clamp(raid.state_t / 1.2, 0.0, 1.0)
-	cv.draw_rect(Rect2(Vector2.ZERO, Game.VIEW), Color(0.02, 0.02, 0.025, 0.8 * a))
+	var vs := Game.view_size()
+	var cx := vs.x * 0.5
+	var ox := cx - 320.0
+	var oy := (vs.y - 360.0) * 0.5
+	cv.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.02, 0.025, 0.8 * a))
 	if a < 1.0:
 		return
 	var r: Dictionary = Game.last_result
 	var col := GREEN if ok else RED
-	Kit.text(cv, Vector2(320, 116), "已撤离" if ok else "阵亡", col, 28, 0.5, true)
-	var y := 136.0
+	Kit.text(cv, Vector2(cx, 116.0 + oy), "已撤离" if ok else "阵亡", col, 28, 0.5, true)
+	var y := 136.0 + oy
 	if not ok and str(r.get("cause", "")) != "":
 		_tc(y, str(r.cause), Color8(230, 156, 126))
-	Kit.hline(cv, 210, 430, 146, Color(1, 1, 1, 0.16))
+	Kit.hline(cv, 210.0 + ox, 430.0 + ox, 146.0 + oy, Color(1, 1, 1, 0.16))
 	var counts := {}
 	for k in r.get("log", []):
 		var nm := Foes.name_of(str(k))
@@ -2002,11 +2118,11 @@ func _end_screen(ok: bool) -> void:
 	rows.append(["带出物资价值", str(r.get("value", 0)), ACC] if ok else ["随身物品", "全部遗失", DIM])
 	if r.get("field", "") != "":
 		rows.append(["地区熟练度", r.field, GREEN])
-	y = 164.0
+	y = 164.0 + oy
 	for q: Array in rows:
-		Kit.text(cv, Vector2(300, y), q[0], DIM, Kit.M, 1.0)
+		Kit.text(cv, Vector2(300.0 + ox, y), q[0], DIM, Kit.M, 1.0)
 		for l in Kit.wrap(q[1], 210.0):
-			Kit.text(cv, Vector2(314, y), l, q[2])
+			Kit.text(cv, Vector2(314.0 + ox, y), l, q[2])
 			y += Kit.LH
 		y += 3.0
 	if r.get("next_goal", "") != "":
@@ -2014,4 +2130,4 @@ func _end_screen(ok: bool) -> void:
 			_tc(y + 3, line, GOLD)
 			y += Kit.LH
 	if raid.state_t > 1.5:
-		Kit.keys(cv, Vector2(320, maxf(258.0, y + 14.0)), [["E", "返回营地"]], 0.5, Color(TXT, 0.75 + 0.25 * sin(raid.state_t * 4.0)))
+		Kit.keys(cv, Vector2(cx, maxf(258.0 + oy, y + 14.0)), [["E", "返回营地"]], 0.5, Color(TXT, 0.75 + 0.25 * sin(raid.state_t * 4.0)))

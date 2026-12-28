@@ -21,6 +21,8 @@ const ZOOM_MIN := 0.75       # mouse wheel: widest view
 const ZOOM_MAX := 1.75       # mouse wheel: closest view
 const ZOOM_STEP := 0.1       # zoom change per wheel notch
 const ZOOM_SPEED := 8.0      # zoom units per second while easing
+const CAM_YAW_START := PI * 0.25  # default view: across the map grid
+const CAM_TURN_SPEED := 1.9  # rad/s while Z / C is held (about 109 deg/s)
 const HOLE := 0.105          # radius of the see-through hole, part of the picture's height
 const PICK_LAYER := 1 << 19  # 3D ray-pick layer of solid target models (not a gameplay physics layer)
 const SIL_ME := Color(0.3, 0.5, 0.66, 0.5)     # silhouettes behind walls: the player,
@@ -67,6 +69,9 @@ var see_through := true          # false: no holes (tests; the silhouette then s
 var step_back := 1.0             # > 1: the camera stands further away (pictures of whole places)
 var zoom := 1.0                  # mouse wheel zoom factor (1 = default lens)
 var zoom_target := 1.0
+var cam_yaw := CAM_YAW_START     # radians around the look-at point (Z left / C right)
+var cam_yaw_target := CAM_YAW_START
+var cam_flat := Vector2(0.7071, 0.7071)   # ground-plane direction from target toward the camera
 var shot_kick := 0.0             # short camera punch after the player fires (decays in _process)
 var power := 0.0                 # mains of the town
 var wind := 1.0
@@ -185,6 +190,102 @@ static func shape_contains(sh: CollisionShape2D, p: Vector2, margin_m := 0.0) ->
 	return false
 
 
+## Nearest hit of a 3D ray (metres, normalised) against Raid.cover_boxes: axis-aligned boxes
+## rotated around Y with a real [bottom, top] height band. Used for open-frame props whose
+## visible parts do not fill their footprint (e.g. the notice board's panel, roof and posts).
+static func hit_cover_boxes(boxes: Array, o: Vector3, d: Vector3, max_t: float) -> Dictionary:
+	if boxes.is_empty() or max_t <= 0.02:
+		return {}
+	var best := {}
+	var best_t := max_t
+	for box: Dictionary in boxes:
+		var c: Vector2 = box.center
+		var half: Vector2 = box.half
+		var yaw := float(box.yaw)
+		var cs := cos(yaw)
+		var sn := sin(yaw)
+		var wx := o.x - c.x / PXM
+		var wz := o.z - c.y / PXM
+		# world -> box-local: invert the model yaw (local +Z turns toward +X with +yaw)
+		var ox := wx * cs - wz * sn
+		var oz := wx * sn + wz * cs
+		var dx := d.x * cs - d.z * sn
+		var dz := d.x * sn + d.z * cs
+		var hx := half.x / PXM
+		var hz := half.y / PXM
+		var lo := float(box.bottom)
+		var hi := float(box.top)
+		var tn := -INF
+		var tf := INF
+		var axis := ""
+		var face := 0.0
+		# X slab
+		if absf(dx) < 0.000001:
+			if absf(ox) > hx:
+				continue
+		else:
+			var x1 := (-hx - ox) / dx
+			var x2 := (hx - ox) / dx
+			if x1 > x2:
+				var xt := x1
+				x1 = x2
+				x2 = xt
+			if x1 > tn:
+				tn = x1
+				axis = "x"
+				face = -signf(dx)
+			tf = minf(tf, x2)
+		# Z slab
+		if absf(dz) < 0.000001:
+			if absf(oz) > hz:
+				continue
+		else:
+			var z1 := (-hz - oz) / dz
+			var z2 := (hz - oz) / dz
+			if z1 > z2:
+				var zt := z1
+				z1 = z2
+				z2 = zt
+			if z1 > tn:
+				tn = z1
+				axis = "z"
+				face = -signf(dz)
+			tf = minf(tf, z2)
+		# Y band
+		if absf(d.y) < 0.000001:
+			if o.y < lo or o.y > hi:
+				continue
+		else:
+			var y1 := (lo - o.y) / d.y
+			var y2 := (hi - o.y) / d.y
+			if y1 > y2:
+				var yt := y1
+				y1 = y2
+				y2 = yt
+			if y1 > tn:
+				tn = y1
+				axis = "y"
+				face = -signf(d.y)
+			tf = minf(tf, y2)
+		if tn > tf or tn <= 0.02 or tn >= best_t:
+			continue
+		var ln := Vector3.ZERO
+		if axis == "x":
+			ln = Vector3(face, 0.0, 0.0)
+		elif axis == "z":
+			ln = Vector3(0.0, 0.0, face)
+		else:
+			ln = Vector3(0.0, face, 0.0)
+		var n := Vector3(ln.x * cs + ln.z * sn, ln.y, -ln.x * sn + ln.z * cs)
+		best_t = tn
+		best = {
+			"t": tn, "p3": o + d * tn, "normal": n, "box": box,
+			"top_hit": axis == "y" and face > 0.0,
+			"bottom_hit": axis == "y" and face < 0.0,
+		}
+	return best
+
+
 func setup(r: Node) -> void:
 	raid = r
 
@@ -240,6 +341,7 @@ func _ready() -> void:
 	overlay.draw.connect(_draw_overlay)
 	raid.ui_layer.add_child(overlay)
 	raid.ui_layer.move_child(overlay, 0)
+	Game.fit_full(overlay)
 	raid.decals.sink = self
 	Game.quality_changed.connect(_on_quality)
 	_on_quality()
@@ -347,6 +449,17 @@ func _pick_surface(mp: Vector2) -> Dictionary:
 	var ground_raw := Vector2(g3.x * PXM, g3.z * PXM)
 	var best := {"t": tg, "kind": "ground", "raw": ground_raw, "h": 0.0, "p3": g3, "normal": Vector2.UP}
 	var best_t := tg
+	# 3D parts of open-frame props (notice board panel / roof / posts): the gaps between
+	# them stay see-through for the crosshair, matching the visible model.
+	if raid != null and not raid.cover_boxes.is_empty():
+		var hb := hit_cover_boxes(raid.cover_boxes, o, d, tg)
+		if not hb.is_empty() and float(hb.t) > 0.01 and float(hb.t) < best_t:
+			var pb: Vector3 = hb.p3
+			var nb: Vector3 = hb.normal
+			best_t = float(hb.t)
+			best = {"t": best_t, "kind": "prop", "raw": Vector2(pb.x * PXM, pb.z * PXM),
+				"h": pb.y, "p3": pb, "normal": Vector2(nb.x, nb.z),
+				"top_hit": bool(hb.get("top_hit", false))}
 
 	# 1. training target visual meshes: true ray/triangle pick at the cursor pixel.
 	if not is_inside_tree():
@@ -643,7 +756,7 @@ func _sync_player_torch() -> void:
 
 ## How much of a lens that shines along d the camera sees (it looks down from +x +z).
 func _glare(d: Vector3) -> float:
-	return lerpf(0.15, 1.0, smoothstep(-0.35, 0.8, (d.x + d.z) * 0.7071))
+	return lerpf(0.15, 1.0, smoothstep(-0.35, 0.8, d.x * cam_flat.x + d.z * cam_flat.y))
 
 
 # ================================================================== camera
@@ -652,7 +765,7 @@ func _camera() -> void:
 	cam.fov = FOV
 	cam.near = 1.0
 	cam.far = 95.0
-	cam.rotation_degrees = Vector3(-PITCH, 45, 0)
+	cam.rotation_degrees = Vector3(-PITCH, rad_to_deg(cam_yaw), 0)
 	var at := CameraAttributesPractical.new()      # sharp where the player is, soft toward the top and bottom edge
 	at.dof_blur_far_enabled = true
 	at.dof_blur_far_distance = DIST + 6.5
@@ -672,10 +785,30 @@ func zoom_by(steps: float) -> void:
 	zoom_target = clampf(zoom_target + steps * ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
 
 
+## Keeps the 16:9 horizontal view on tall windows; wide windows see more to the sides.
+func _lens_fov() -> float:
+	var vs := Game.view_size()
+	var aspect := vs.x / maxf(vs.y, 1.0)
+	var base := 640.0 / 360.0
+	if aspect >= base:
+		return FOV
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(FOV) * 0.5) * base / aspect))
+
+
+func camera_yaw() -> float:
+	return cam_yaw
+
+
 func _update_camera(dt := 0.0) -> void:
+	if dt > 0.0 and raid != null and raid.state == "play" and not raid.ui_open and not raid.title_mode:
+		var turn := Input.get_action_strength("cam_left") - Input.get_action_strength("cam_right")
+		if absf(turn) > 0.01:
+			cam_yaw_target = wrapf(cam_yaw_target + turn * CAM_TURN_SPEED * dt, -PI, PI)
+		cam_yaw = wrapf(lerp_angle(cam_yaw, cam_yaw_target, 1.0 - exp(-22.0 * dt)), -PI, PI)
 	if dt > 0.0 and not is_equal_approx(zoom, zoom_target):
 		zoom = move_toward(zoom, zoom_target, ZOOM_SPEED * dt)
-		cam.fov = FOV / zoom
+	if cam:
+		cam.fov = _lens_fov() / zoom
 	var c2: Camera2D = raid.camera
 	var player: Player = raid.player
 	_walk_offset = player.walk_render_offset() if player and not raid.title_mode else Vector2.ZERO
@@ -684,8 +817,9 @@ func _update_camera(dt := 0.0) -> void:
 	mid = to3(c2.global_position + Vector2(0, 10) + _walk_offset)
 	shot_kick = maxf(0.0, shot_kick - dt * 11.0)
 	var punch := shot_kick * shot_kick
-	cam.rotation_degrees = Vector3(-PITCH + punch * 1.15, 45.0, punch * 0.45 * sin(shot_kick * 37.0))
+	cam.rotation_degrees = Vector3(-PITCH + punch * 1.15, rad_to_deg(cam_yaw), punch * 0.45 * sin(shot_kick * 37.0))
 	cam.position = mid + cam.basis.z * DIST * step_back + cam.basis.z * (0.55 * punch)
+	cam_flat = Vector2(cam.basis.z.x, cam.basis.z.z).normalized()
 	day.follow(mid, (player.global_position + _walk_offset) / PXM)
 
 
@@ -822,7 +956,8 @@ func _sync_actors(dt: float) -> void:
 		var al := a.modulate.a
 		var p := to3(a.global_position + _walk_offset if a == raid.player else a.global_position)
 		var sp := cam.unproject_position(p)
-		var on := al > 0.02 and sp.x > -70.0 and sp.y > -40.0 and sp.x < Game.VIEW.x + 70.0 and sp.y < Game.VIEW.y + 130.0
+		var vs := Game.view_size()
+		var on := al > 0.02 and sp.x > -70.0 and sp.y > -40.0 and sp.x < vs.x + 70.0 and sp.y < vs.y + 130.0
 		if not r.dead and (on or a.dead):
 			var gy := scenery.stand(Vector2(p.x, p.z))         # in the snow, in a rut
 			e.gy = lerpf(e.get("gy", gy), gy, minf(1.0, dt * 14.0)) if r.visible else gy

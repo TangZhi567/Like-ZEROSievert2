@@ -23,12 +23,12 @@ var msg_t := 0.0
 
 
 func _ready() -> void:
-	size = Game.VIEW
+	Game.stage(self)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
 	grab_focus()
 	theme = Game.theme
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	Sfx.ui("ui_open")
 
 
@@ -127,7 +127,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, Game.VIEW), Color(0.01, 0.012, 0.014, 0.62))
+	draw_rect(Game.screen_rect(self), Color(0.01, 0.012, 0.014, 0.62))
 	var win := Rect2(8, 8, 624, 344)
 	Kit.panel(self, win)
 	var bl := Base.level("workbench")

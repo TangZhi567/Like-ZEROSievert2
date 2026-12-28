@@ -80,6 +80,21 @@ var sprite_meta := {}
 var _tex_cache := {}
 var _hitstop_t := 0.0
 var _frame_stats: CanvasLayer
+var mouse_mode_wanted := Input.MOUSE_MODE_VISIBLE
+
+## Gameplay uses CONFINED_HIDDEN so the aiming pointer stays inside the window
+## and can reach the screen edge (camera look-ahead) instead of leaving the game.
+func set_mouse_mode(mode: int) -> void:
+	mouse_mode_wanted = mode
+	if not AutoTest.active:
+		Input.mouse_mode = mode
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_IN or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		# Clicking back into the window after alt-tabbing must lock the pointer again.
+		if not AutoTest.active:
+			Input.mouse_mode = mouse_mode_wanted
 
 const Neighbors = preload("res://scripts/core/neighbors.gd")
 const JOB_GAIN := 12
@@ -130,6 +145,62 @@ const DEFAULT_FRAME_LIMIT := 100
 func _scale_ui() -> void:
 	var s := Vector2(get_tree().root.size) / VIEW
 	ui_scale = maxf(0.5, minf(s.x, s.y))
+	for n in get_tree().get_nodes_in_group("ui_stage"):
+		if is_instance_valid(n) and n is Control:
+			_place_stage(n)
+			n.queue_redraw()
+	for n in get_tree().get_nodes_in_group("ui_full"):
+		if is_instance_valid(n) and n is Control:
+			n.anchor_left = 0.0
+			n.anchor_top = 0.0
+			n.anchor_right = 0.0
+			n.anchor_bottom = 0.0
+			n.position = Vector2.ZERO
+			n.size = view_size()
+			n.queue_redraw()
+
+
+## The logical size of the root viewport. With stretch aspect=expand one side
+## stays at the 640x360 design size and the other grows with the window.
+func view_size() -> Vector2:
+	var vp := get_viewport()
+	if vp == null:
+		return VIEW
+	return vp.get_visible_rect().size
+
+
+## Keeps a 640x360 self-drawn menu centered while the window is resized.
+func stage(c: Control) -> void:
+	c.anchor_left = 0.0
+	c.anchor_top = 0.0
+	c.anchor_right = 0.0
+	c.anchor_bottom = 0.0
+	c.size = VIEW
+	if not c.is_in_group("ui_stage"):
+		c.add_to_group("ui_stage")
+	_place_stage(c)
+
+
+func _place_stage(c: Control) -> void:
+	c.size = VIEW
+	c.position = ((view_size() - VIEW) * 0.5).floor()
+
+
+## Full-viewport control (HUD, post rect, 3D overlay, loading screen).
+func fit_full(c: Control) -> void:
+	c.anchor_left = 0.0
+	c.anchor_top = 0.0
+	c.anchor_right = 0.0
+	c.anchor_bottom = 0.0
+	c.position = Vector2.ZERO
+	c.size = view_size()
+	if not c.is_in_group("ui_full"):
+		c.add_to_group("ui_full")
+
+
+## Whole viewport in the local coordinates of a staged 640x360 control.
+func screen_rect(c: Control) -> Rect2:
+	return Rect2(-c.position, view_size())
 
 
 func _load_video() -> void:
@@ -297,6 +368,7 @@ func toggle_fullscreen() -> void:
 		return
 	var on := not is_fullscreen()
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
+	Input.mouse_mode = mouse_mode_wanted
 	var cf := ConfigFile.new()
 	cf.load(SETTINGS_PATH)
 	cf.set_value("video", "fullscreen", on)
@@ -382,6 +454,8 @@ func _setup_input() -> void:
 	_key("move_down", [KEY_S])
 	_key("move_left", [KEY_A])
 	_key("move_right", [KEY_D])
+	_key("cam_left", [KEY_Z])
+	_key("cam_right", [KEY_C])
 	_key("sprint", [KEY_SHIFT])
 	_key("walk", [KEY_CTRL])
 	_key("fire", [], [MOUSE_BUTTON_LEFT])

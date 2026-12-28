@@ -39,6 +39,7 @@ func _ready() -> void:
 	get_tree().physics_frame.connect(_physics_mark)
 	RenderingServer.frame_pre_draw.connect(_before_draw)
 	RenderingServer.frame_post_draw.connect(_after_draw)
+	get_tree().root.size_changed.connect(panel.queue_redraw)
 	print("[frames] version=%s graphics=%s driver=%s" % [ProjectSettings.get_setting("application/config/version"),
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name()])
 
@@ -169,6 +170,7 @@ func _report() -> void:
 
 func _draw_stats() -> void:
 	var w := maxf(118.0, Kit.width(line, Kit.M) + 12.0)
-	Kit.plate(panel, Rect2(632 - w, 74, w, 30))
-	Kit.text(panel, Vector2(626, 86), line, tint, Kit.M, 1.0)
-	Kit.text(panel, Vector2(626, 98), detail, Kit.TXT, Kit.S, 1.0)
+	var vw := Game.view_size().x
+	Kit.plate(panel, Rect2(vw - 8.0 - w, 74, w, 30))
+	Kit.text(panel, Vector2(vw - 14.0, 86), line, tint, Kit.M, 1.0)
+	Kit.text(panel, Vector2(vw - 14.0, 98), detail, Kit.TXT, Kit.S, 1.0)

@@ -111,14 +111,12 @@ func _apply_hit(dmg: float, dir: Vector2, shooter: Node, pos: Vector2, h3: Vecto
 	if raid and raid.fx:
 		raid.fx.chips(at, -d, Color(0.78, 0.63, 0.40), 4 if target_kind == "melee" else 3)
 		raid.fx.puff(at, -d, Color(0.72, 0.62, 0.46, 0.45))
-		raid.fx.number(global_position + Vector2(0, -44), str(int(round(real))),
-			Color(1.0, 0.86, 0.42) if target_kind == "melee" else Color(1.0, 0.72, 0.36))
 	Sfx.play("hit_wood", global_position, -3.0, 0.08)
 	if raid and shooter == raid.player:
 		var at3: Vector3 = h3
 		if not at3.is_finite():
 			at3 = Vector3(global_position.x / View3D.PXM, 1.0, global_position.y / View3D.PXM)
-		raid.player.hit_confirm(false, false, at3)
+		raid.player.hit_confirm(false, false, at3, real)
 	if structure_down or part == "core" or not h3.is_finite() or parts_broken.has(part):
 		return
 	part_hp[part] = float(part_hp.get(part, 0.0)) - real

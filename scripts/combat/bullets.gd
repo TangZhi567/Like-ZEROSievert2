@@ -403,6 +403,23 @@ func _solid_hit(ox: float, oz: float, oy: float, E: float, D: float, T: float, m
 	var cur := start_px
 	var far := start_px + dir_px * (max_t * l2 * PXM)
 	var mask := Actor.LAYER_BULLET      # cover 1 (furniture), windows, fences and cloth stop people, not bullets
+	# Open-frame props (notice board: panel, roof, posts) are real 3D boxes; space below or
+	# between them is empty and lets the shot through instead of blocking the whole footprint.
+	var band_t := INF
+	var band_hit := {}
+	var boxes_v = raid.get("cover_boxes")
+	if boxes_v != null and not (boxes_v as Array).is_empty():
+		var len3 := sqrt(E * E + D * D + T * T)
+		var hb: Dictionary = View3D.hit_cover_boxes(boxes_v, Vector3(ox, oy, oz), Vector3(E, T, D) / maxf(len3, 0.0001), max_t * len3)
+		if not hb.is_empty():
+			band_t = float(hb.t) / maxf(len3, 0.0001)
+			var pb: Vector3 = hb.p3
+			var nb: Vector3 = hb.normal
+			var bd: Dictionary = hb.box
+			band_hit = {"t": band_t, "pos": Vector2(pb.x * PXM, pb.z * PXM),
+				"nx": nb.x, "ny": nb.y, "nz": nb.z, "mat": str(bd.get("mat", "wood")), "has_mat": true,
+				"top": float(bd.get("top", 0.0)), "top_hit": bool(hb.get("top_hit", false)),
+				"bottom_hit": bool(hb.get("bottom_hit", false))}
 	for i in 28:
 		var q := PhysicsRayQueryParameters2D.create(cur, far, mask)
 		q.collide_with_areas = false
@@ -451,17 +468,21 @@ func _solid_hit(ox: float, oz: float, oy: float, E: float, D: float, T: float, m
 		if top_t > 0.0 and (not side_ok or top_t <= t):
 			if not has_mat:
 				mat = _wall_mat(hp + dir_px * 1.5, nrm)
-			return {"t": top_t, "pos": top_px, "nx": 0.0, "ny": 1.0, "nz": 0.0, "mat": mat,
-				"has_mat": has_mat, "top": top, "top_hit": true}
+			if top_t <= band_t:
+				return {"t": top_t, "pos": top_px, "nx": 0.0, "ny": 1.0, "nz": 0.0, "mat": mat,
+					"has_mat": has_mat, "top": top, "top_hit": true}
+			return band_hit
 		if side_ok:
 			if not has_mat:
 				mat = _wall_mat(hp, nrm)
-			return {"t": t, "pos": hp, "nx": nrm.x, "ny": 0.0, "nz": nrm.y, "mat": mat,
-				"has_mat": has_mat, "top": top, "top_hit": false}
+			if t <= band_t:
+				return {"t": t, "pos": hp, "nx": nrm.x, "ny": 0.0, "nz": nrm.y, "mat": mat,
+					"has_mat": has_mat, "top": top, "top_hit": false}
+			return band_hit
 		cur = hp + dir_px * 2.0
 		if cur.distance_to(far) < 1.0:
 			break
-	return {}
+	return band_hit
 
 
 ## Per-shape metas ("mat", "top") first, then the collider body, else null.

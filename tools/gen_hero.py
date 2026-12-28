@@ -19,7 +19,7 @@ MANTLE_C, MANTLE_R = 12, 2
 B_SKIRT = 17
 B_MANTLE = B_SKIRT + 2 * SKIRT_C * SKIRT_R
 B_SCARF = B_MANTLE + MANTLE_C * MANTLE_R
-SCARF_N = 4                      # links of each of the two ends
+SCARF_N = 6                      # links of each of the two long trailing ends
 B_HANG = B_SCARF + 2 * SCARF_N   # things that dangle: lantern, mug, ...
 NODES = {}                       # bone -> where it sits (m)
 
@@ -1029,18 +1029,19 @@ def counter(x=0.128, y=1.185, z=0.166):
 
 
 def scarf_ends():
-    """Two loose ends in front on his left, fringed; they hang on chains of bones."""
-    for e, (x0, ln, w, z0, yaw) in enumerate(((0.052, 0.40, 0.10, 0.168, 14.0), (0.0, 0.27, 0.095, 0.180, -6.0))):
-        n, m = 9, 25
-        top = np.array([x0, 1.475, z0 - 0.02], F)
+    """Two long loose ends trailing from the back of his neck, fringed; they hang on chains of bones."""
+    for e, (x0, ln, w, z0, yaw) in enumerate(((0.070, 0.66, 0.105, -0.104, -8.0), (-0.025, 0.54, 0.095, -0.118, 7.0))):
+        n, m = 9, 33
+        top = np.array([x0, 1.485, z0], F)
         v = np.linspace(0, 1, m)
         b = body_solid(coat=0.042)
+        b.ell((0, 1.28, -0.02), (0.24, 0.25, 0.215))      # the mantle on his back: the ends lie outside it
         X = np.zeros((m, n, 3), F)
         a = np.linspace(-0.5, 0.5, n)
         R = rot(0, yaw, 0)
         for i, q in enumerate(v):
             ww = w * (0.55 + 0.45 * ss(0, 0.3, q))
-            row = np.stack([a * ww, np.full(n, -q * ln), np.cos(a * 9.0) * 0.012 * (1 - 0.5 * q) + 0.02 * np.sin(q * 3)], -1)
+            row = np.stack([a * ww, np.full(n, -q * ln), np.cos(a * 9.0) * 0.012 * (1 - 0.5 * q) - 0.075 * q - 0.03 * q * q], -1)
             X[i] = row @ R.T + top
         pat = np.stack(np.broadcast_arrays(a[None] * w, -v[:, None] * ln), -1)
         ms = np.ones((m, n))

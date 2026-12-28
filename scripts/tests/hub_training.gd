@@ -1,7 +1,8 @@
 extends Node
 ## Camp training ground: one melee dummy in the wood yard plus three live
 ## shooting-range targets lined up in the lit south lane below the institute.
-## Every hit must pop the damage number, for fists, knife, charged fists and firearms.
+## Every hit must pop its damage number (red "-N" above the yellow hit X, stored
+## on Player.hit_fx), for fists, knife, charged fists and firearms.
 
 var r: Raid
 var p: Player
@@ -26,9 +27,17 @@ func _aim_event(pressed: bool) -> InputEventAction:
 
 
 func _last_number() -> String:
-	if r.fx.numbers.is_empty():
+	if p == null or p.hit_fx.is_empty():
 		return ""
-	return str(r.fx.numbers.back().get("text", ""))
+	var hm: Dictionary = p.hit_fx.back()
+	var label := str(hm.get("label", ""))
+	if label != "":
+		return label
+	return str(int(round(float(hm.get("dmg", 0.0)))))
+
+
+func _clear_numbers() -> void:
+	p.hit_fx.clear()
 
 
 func _arm_empty() -> void:
@@ -161,7 +170,7 @@ func run() -> void:
 	_arm_empty()
 	await _face(melee, 20.0)
 	await AutoTest.seconds(0.2)
-	r.fx.numbers.clear()
+	_clear_numbers()
 	var d0: float = melee.total_damage
 	var h0: int = melee.hits
 	p.melee_cd = 0.0
@@ -181,7 +190,7 @@ func run() -> void:
 	p.cancel_melee_charge()
 	await AutoTest.frames(2)
 	d0 = melee.total_damage
-	r.fx.numbers.clear()
+	_clear_numbers()
 	Input.action_press("aim")
 	p._unhandled_input(_aim_event(true))
 	await AutoTest.seconds(0.55)
@@ -203,7 +212,7 @@ func run() -> void:
 	await _face(melee, 26.0)
 	await AutoTest.seconds(0.15)
 	d0 = melee.total_damage
-	r.fx.numbers.clear()
+	_clear_numbers()
 	p.melee()
 	await AutoTest.frames(3)
 	var knife_dmg: float = melee.total_damage - d0
@@ -249,7 +258,7 @@ func run() -> void:
 	p.test_aim = tgt.global_position + Vector2(0, -10)
 	await AutoTest.seconds(0.25)
 	d0 = tgt.total_damage
-	r.fx.numbers.clear()
+	_clear_numbers()
 	var shots0: int = r.shots
 	var res0: int = r.inv_count_caliber("762x39")
 	p.test_aim_hold = true   # iron-sight shot: exact aim at the target, no hip spread
