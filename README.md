@@ -10,6 +10,12 @@ GREYPINE is a top-down 3D extraction shooter prototype built in Godot 4.6 solely
 
 ## 许可
 
-项目代码采用 [GNU AGPL v3](LICENSE)，允许商业使用。分发修改版时，须按同一许可证向接收者提供完整对应源代码。若修改版支持远程网络交互，还须向通过网络与其交互的用户提供免费获取对应源代码的方式。
+本项目开源，但**仅限游戏开发研究使用，不允许任何形式的商业用途**，详见 [LICENSE](LICENSE)。
 
-第三方资源及引擎组件遵循各自的许可，详见[许可与署名](LICENSES.txt)。
+- 所有图片、音频、模型、字体等资源均来源于网络，版权归各自原作者所有；
+- 程序由 AI 辅助编写实现；
+- 仅限游戏开发研究与学习交流，禁止商用。
+
+This project is open source for game development research only. All resources come from the internet; the program was implemented with AI. Commercial use is NOT permitted. See [LICENSE](LICENSE).
+
+第三方资源及引擎组件遵循各自原有的许可，详见[许可与署名](LICENSES.txt)。
