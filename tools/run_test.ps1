@@ -22,8 +22,10 @@ param(
 # - Godot is started through WMI: its parent is then the WMI host, which has no right to the foreground, unlike
 #   anything started from the app the user is typing in (we are its descendants).
 # Output goes to --log-file (no console). "FOCUS TAKEN" is printed if the test window ever became the active one.
-$godotCon = "D:\soft\Godot\Godot_v4.6.2-stable_win64\Godot_v4.6.2-stable_win64_console.exe"
-$godot = "D:\soft\Godot\Godot_v4.6.2-stable_win64\Godot_v4.6.2-stable_win64.exe"
+$godot = if ($env:GREYPINE_GODOT) { $env:GREYPINE_GODOT } else { "D:\soft\Godot\Godot_v4.8-stable_win64\Godot_v4.8-stable_win64.exe" }   # 本机路径不同时设 GREYPINE_GODOT=Godot.exe 的完整路径
+$godotCon = $godot -replace '\.exe$', '_console.exe'
+if ($godot -match '_console\.exe$') { $godotCon = $godot; $godot = $godot -replace '_console\.exe$', '.exe' }
+if (-not (Test-Path $godotCon)) { $godotCon = $godot }
 $root = Split-Path -Parent $PSScriptRoot
 if ($Import) {
     # headless: no window at all

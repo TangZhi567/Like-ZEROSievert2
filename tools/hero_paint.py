@@ -1179,7 +1179,7 @@ def _visor(t):
 
 # ------------------------------------------------------------------ out
 SLOPE = 1.5                      # steepest slope the normal map can hold
-GODOT = os.environ.get("GODOT", r"D:\soft\Godot\Godot_v4.6.2-stable_win64\Godot_v4.6.2-stable_win64_console.exe")
+GODOT = os.environ.get("GODOT", r"D:\soft\Godot\Godot_v4.8-stable_win64\Godot_v4.8-stable_win64_console.exe")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
