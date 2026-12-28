@@ -86,7 +86,7 @@ func run() -> void:
 		p.test_aim = foe.global_position + Vector2(0, -10)
 		await AutoTest.frames(4)
 		var hp0 := foe.hp
-		var a0 := p.weapon.ammo
+		var sh0: int = r.shots             # camp firing is infinite-ammo: ammo no longer drops per shot
 		var t0 := Time.get_ticks_msec()
 		var pulses := 0              # times the screen was given a shake (not at every shot any more)
 		var tr := p.trauma
@@ -105,7 +105,7 @@ func run() -> void:
 		p.test_fire = false
 		await AutoTest.seconds(0.4)
 		var secs := (Time.get_ticks_msec() - t0 - 400) / 1000.0
-		var shots := a0 - p.weapon.ammo
+		var shots: int = r.shots - sh0
 		AutoTest.log_msg("%-6s %2d shots in %.2fs at %dm: damage %d (%.1f per shot, %d per second) noise %.2f" % [id, shots, secs, int(dist / 16.0),
 			int(hp0 - foe.hp), (hp0 - foe.hp) / maxf(1, shots), int((hp0 - foe.hp) / maxf(0.1, secs)), p.weapon.def.noise])
 		AutoTest.log_msg("%-6s screen shaken %d times in %d shots" % [id, pulses, shots])
