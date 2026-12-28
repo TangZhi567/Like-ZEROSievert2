@@ -210,10 +210,10 @@ func _on_hurt(dmg: float, _dir: Vector2, shooter: Node) -> void:
 		_daze(0.34)
 
 
-func take_hit(dmg: float, dir: Vector2, shooter: Node, pen: int, pos: Vector2) -> void:
+func take_hit(dmg: float, dir: Vector2, shooter: Node, pen: int, pos: Vector2, hit3 := Vector3.INF) -> void:
 	if kind == "brute":      # hide like a tyre: soft bullets do little
 		dmg *= {0: 0.6, 1: 0.8}.get(pen, 1.0)
-	super.take_hit(dmg, dir, shooter, pen, pos)
+	super.take_hit(dmg, dir, shooter, pen, pos, hit3)
 	if kind == "brute":
 		knock *= 0.12
 
