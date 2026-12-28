@@ -5,7 +5,7 @@ root = Path(__file__).resolve().parents[1]
 os.chdir(root)
 slot = os.environ.get("FILM_SLOT","campaign_live_01")
 save = Path(os.environ["APPDATA"])/"Godot"/"app_userdata"/"灰松林 GREYPINE"/("film_"+slot+".json")
-godot = os.environ.get("GODOT", "D:/soft/Godot/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64_console.exe")
+godot = os.environ.get("GODOT", "D:/soft/Godot/Godot_v4.8-stable_win64/Godot_v4.8-stable_win64_console.exe")
 def encode(stem):
     src = Path("demo/录制素材")/(stem+".avi")
     out = src.with_suffix(".mp4")

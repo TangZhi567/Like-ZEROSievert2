@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-GODOT = os.environ.get("GODOT", "D:/soft/Godot/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64_console.exe")
+GODOT = os.environ.get("GODOT", "D:/soft/Godot/Godot_v4.8-stable_win64/Godot_v4.8-stable_win64_console.exe")
 DATA = Path(os.environ["APPDATA"]) / "Godot/app_userdata/灰松林 GREYPINE"
 
 
