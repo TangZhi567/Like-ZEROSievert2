@@ -30,14 +30,14 @@ made solely for game-development technical research.
 - **地图即场景**：`levels/*.scn` 可在 Godot 编辑器中直接查看、移动房屋和物件，游戏读取同一份数据；
   地图生成器作为烘焙工具保留（`tools/bake.ps1`）
 - **画面细节**：日照与灯光规划、体积雾、胶片调色、描边、透视消隐与轮廓、弹孔 / 血迹贴花、雨雪粒子等
-- **自动化测试与打包**：`scripts/tests/` 约 45 个回归场景（`tools/run_all.ps1`）；
+- **自动化测试与打包**：`scripts/tests/` 约 47 个回归场景（`tools/run_all.ps1`）；
   `tools/build_win.ps1` 一键打包 Windows x64 成品
 
 ## 运行
 
 1. 安装 **Godot 4.8**（标准版，Forward+）。
 2. 用 Godot 打开根目录的 `project.godot`，等待资源导入完成后按 **F5**。
-3. 也可以双击 `启动游戏.bat`（需要把 `GREYPINE_GODOT` 改成你本机的 Godot 4.8 路径）。
+3. 也可以双击 `启动游戏.bat`：会自动查找本机的 Godot 4.8（`GREYPINE_GODOT` 环境变量 → PATH → C–H 盘常见安装位置）；装在非常规位置时可先设置环境变量 `GREYPINE_GODOT` 指向 Godot 可执行文件。
 
 操作与玩法见 [玩法说明](docs/玩法说明.md)；地图编辑见 [地图编辑说明](docs/地图编辑说明.md)；打包装见 [打包说明](docs/打包说明.md)。
 
