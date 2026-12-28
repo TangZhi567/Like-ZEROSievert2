@@ -26,7 +26,7 @@ func run() -> void:
 	else:
 		bad += 1
 	Sfx.ambience("amb_night")
-	await AutoTest.frames(165)
+	await AutoTest.seconds(3.2)       # the ambience cross-fade lasts 2.5 s of wall time, not frames
 	if Sfx._amb.stream != Sfx.stream("amb_night") or Sfx._previous.playing:
 		bad += 1
 	Sfx.set_indoors(1.0)
