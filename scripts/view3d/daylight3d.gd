@@ -92,8 +92,10 @@ func setup(tod: String, town_: bool, hub_: bool) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 52.0
 	sun.directional_shadow_fade_start = 0.95
-	sun.shadow_bias = 0.035
-	sun.shadow_normal_bias = 1.2
+	# Thin corrugated sheets sit only a few centimetres above the boards: a large normal bias
+	# shifts the soft-shadow lookup through them and breaks the shading into dark bars.
+	sun.shadow_bias = 0.05
+	sun.shadow_normal_bias = 0.3
 	sun.shadow_blur = 1.0
 	add_child(sun)
 	look = LOOK.get(tod, LOOK.dusk).duplicate()

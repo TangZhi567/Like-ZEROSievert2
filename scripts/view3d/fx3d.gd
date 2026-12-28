@@ -7,6 +7,31 @@ extends Node3D
 
 const GUN_Y := 1.25              # m: height of guns, bullets and the point under the cursor (View3D.GUN_Y)
 
+## Shot looks (from the reference project's weapon entries):
+## tongue = forward flame length range, width = flame width, side = side-tongue range,
+## glow = glow radius, gas/smoke puffs, sparks, light = flash light energy,
+## streak = tracer style (dash | line | hair), every = bright every n-th round,
+## hit = impact size, warm = barrel heat added per shot.
+const SHOT_STYLES := {
+	"pistol": {"tongue": [0.2, 0.36], "width": 0.085, "side": [0.0, 0.0], "glow": 0.2, "gas": 1, "puffs": 1,
+		"sparks": 1, "light": 0.34, "streak": "dash", "every": 1, "hit": 0.85, "warm": 0.035},
+	"smg": {"tongue": [0.6, 0.95], "width": 0.14, "side": [0.26, 0.46], "glow": 0.36, "gas": 2, "puffs": 3,
+		"sparks": 4, "light": 0.82, "streak": "dash", "every": 2, "hit": 1.0, "warm": 0.06},
+	"rifle": {"tongue": [0.75, 1.05], "width": 0.17, "side": [0.22, 0.4], "glow": 0.42, "gas": 3, "puffs": 9,
+		"sparks": 6, "light": 1.0, "streak": "hair", "every": 1, "hit": 1.0, "warm": 0.16},
+	"sniper": {"tongue": [0.85, 1.2], "width": 0.19, "side": [0.26, 0.48], "glow": 0.46, "gas": 4, "puffs": 10,
+		"sparks": 7, "light": 1.1, "streak": "hair", "every": 1, "hit": 1.8, "warm": 0.3},
+	"shotgun": {"tongue": [0.6, 0.85], "width": 0.15, "side": [0.1, 0.18], "glow": 0.4, "gas": 2, "puffs": 6,
+		"sparks": 5, "light": 0.95, "streak": "line", "every": 1, "hit": 2.0, "warm": 0.2},
+	"revolver": {"tongue": [0.55, 0.85], "width": 0.15, "side": [0.2, 0.36], "glow": 0.4, "gas": 2, "puffs": 4,
+		"sparks": 5, "light": 0.9, "streak": "dash", "every": 1, "hit": 1.6, "warm": 0.12},
+	"lmg": {"tongue": [0.6, 0.95], "width": 0.145, "side": [0.26, 0.46], "glow": 0.38, "gas": 2, "puffs": 5,
+		"sparks": 5, "light": 0.88, "streak": "dash", "every": 2, "hit": 1.35, "warm": 0.11},
+}
+
+static func style_of(name: String) -> Dictionary:
+	return SHOT_STYLES.get(name, SHOT_STYLES["rifle"])
+
 var view: View3D
 var raid: Raid
 var low: Sheet
@@ -42,6 +67,15 @@ var flies_n := 0
 var embers: Array = []           # sparks over fires [pos, vel, t]
 var powder: Array = []           # snow that feet and falls throw up [pos, vel, age, life, size, crumb]
 var smoke_light := Color.WHITE
+# transient 3D shot effects (muzzle blasts, dust, chips, sparks) and barrel-cooling smoke
+var bursts: Array = []           # {p, v, age, life, size, grow, col, kind, drag, grav, ...}
+var flash_lights: Array = []     # pooled OmniLight3D: [light, t, life, energy]
+var _flash_pool: Array = []
+var cool := 0.0                  # barrel heat waiting to become a wisp of smoke
+var cool_t := 0.0
+var cool_pos := Vector3.ZERO
+var _last_shot_ms := -99999
+var shot_events := 0             # tests: how many muzzle blasts have been spawned
 
 
 ## Quads that are written anew every frame.
@@ -113,9 +147,9 @@ func _ready() -> void:
 	var sc := view.scenery
 	var on := {"decal_a": Mats.tex("decal"), "land": sc.land.land, "land_rim": Land3D.RIM, "map_m": sc.size, "sink": 0.06 if flakes else 0.04}
 	old = Sheet.new(_mat("stain", -24, on), 5000)
-	marks = Ring.new(_mat("stain", -22, on), 1600)
+	marks = Ring.new(_mat("stain", -22, on), 2600)
 	prints = Ring.new(_mat("stain", -23, on), 500)
-	holes = Ring.new(_mat("decal", -21, {"decal_a": Mats.tex("decal"), "cut_tex": sc.walls.cut_tex}), 600)
+	holes = Ring.new(_mat("decal", -21, {"decal_a": Mats.tex("decal"), "cut_tex": sc.walls.cut_tex}), 1800)
 	for s in [old, prints, marks, holes, low, bits, high, hot]:
 		add_child(s)
 	var brass := Mats.prop({"out": 0.0, "own": 1.0, "wear": 0.0})
@@ -137,6 +171,16 @@ func _ready() -> void:
 		var g := Mats.put(self, Props3D.mesh("grenade"), Mats.prop({"own": 1.0, "line": 0.01}))
 		g.visible = false
 		nades.append(g)
+	for i in 5:
+		var fl := OmniLight3D.new()
+		fl.light_color = Color(1.0, 0.66, 0.36)
+		fl.light_energy = 0.0
+		fl.omni_range = 9.0
+		fl.omni_attenuation = 1.6
+		fl.shadow_enabled = false
+		fl.visible = false
+		add_child(fl)
+		_flash_pool.append(fl)
 
 
 func _solids(m: Mesh, cap: int, mat: Material) -> MultiMesh:
@@ -171,13 +215,45 @@ func mark(cell: int, p: Vector3, r: float, ln: float, col: Color, rough := 0.85,
 
 
 ## A hole in a wall: p in logic px on the wall's edge, n its normal.
-func hole(p: Vector2, n: Vector2, big := 1.0) -> void:
-	var at := Vector3(p.x / 16.0, GUN_Y + randf_range(-0.12, 0.2), (p.y + View3D.GUN_H) / 16.0)
-	var d := Vector3(n.x, 0, n.y)
-	at -= d * 0.193              # masonry is thinner than its cell
-	var u := Vector3.UP.cross(d)
-	var s := randf_range(0.42, 0.62) * big       # (the hole itself is a sixth of the picture, the rest is chipped rim)
-	holes.add(Basis(u * s, Vector3.UP * s, d).rotated(d, randf() * TAU), at, 4, Color(0.75, 0.73, 0.7, 1.0), 0.9)
+## y_m >= 0 puts it exactly at a surface height (the pointer's spot); off >= 0 pulls it off the wall plane.
+func hole(p: Vector2, n: Vector2, big := 1.0, y_m := -1.0, off := 0.193, normal3 := Vector3.ZERO) -> void:
+	big *= randf_range(0.3, 0.8)   # every bullet hole gets its own random 0.3-0.8x texture size
+	var y := (GUN_Y + randf_range(-0.12, 0.2)) if y_m < 0.0 else y_m
+	var at := Vector3(p.x / 16.0, y, (p.y + View3D.GUN_H) / 16.0)
+	var d := Vector3(n.x, 0, n.y) if normal3.length_squared() < 0.001 else normal3.normalized()
+	at -= d * off
+	# Build the decal in real 3D: vertical walls keep UP as their second axis, horizontal
+	# surfaces (wall tops / roof eaves) use a tangent in the XZ plane with UP as the normal.
+	var ref := Vector3.UP if absf(d.dot(Vector3.UP)) < 0.9 else Vector3.RIGHT
+	var u := ref.cross(d).normalized()
+	var v := d.cross(u).normalized()
+	# big soot halo and a cracked rim behind the hole, then the dark pit itself
+	var hs := randf_range(0.95, 1.2) * big
+	holes.add(Basis(u * hs, v * hs, d).rotated(d, randf() * TAU), at - d * 0.004, 5, Color(0.3, 0.28, 0.26, 0.5), 0.95)
+	if randf() < 0.4:
+		var cs := randf_range(0.72, 0.98) * big
+		holes.add(Basis(u * cs, v * cs, d).rotated(d, randf() * TAU), at - d * 0.003, 7, Color(0.18, 0.18, 0.18, 0.45), 0.95)
+	var s := randf_range(0.5, 0.68) * big       # (the hole itself is a sixth of the picture, the rest is chipped rim)
+	holes.add(Basis(u * s, v * s, d).rotated(d, randf() * TAU), at, 4, Color(0.75, 0.73, 0.7, 1.0), 0.9)
+	var core := s * 0.5
+	holes.add(Basis(u * core, v * core, d).rotated(d, randf() * TAU), at - d * 0.001, 15, Color(0.06, 0.06, 0.06, 0.9), 0.95)
+
+
+## A bullet crater on the ground: kicked-up dirt, a soot ring, a dark pit and scattered crumbs.
+func crater(p: Vector2, big := 1.0) -> void:
+	big *= randf_range(0.3, 0.8)   # ground craters pick a random 0.3-0.8x texture size too
+	var at := View3D.to3(p)
+	var r := randf() * TAU
+	mark(5, at, r, 0.9 * big, Color(0.11, 0.095, 0.08, 0.55), 0.95)
+	mark(12, at, r + 0.6, 0.62 * big, Color(0.32, 0.26, 0.19, 0.85), 0.98)
+	mark(15, at, r, 0.44 * big, Color(0.016, 0.014, 0.012, 0.97), 0.95)
+	# a broken rim: a few dark chips around the pit
+	for i in 5:
+		var a := r + TAU * float(i) / 5.0 + randf_range(-0.45, 0.45)
+		var off := at + Vector3(cos(a), 0.0, sin(a)) * randf_range(0.22, 0.42) * big
+		mark(12, off, a, 0.13 * big, Color(0.26, 0.21, 0.16, 0.82), 0.98)
+		var off2 := at + Vector3(cos(a), 0.0, sin(a)) * randf_range(0.45, 0.62) * big
+		mark(15, off2, a, 0.07 * big, Color(0.05, 0.04, 0.035, 0.7), 0.98)
 
 
 func scorch(p: Vector2, r := 3.0) -> void:
@@ -258,7 +334,7 @@ func update(dt: float) -> void:
 	_particles()
 	_powder(dt)
 	_creatures()
-	_shots()
+	_shots(dt)
 	_lenses()
 	_rings()
 	_grenades()
@@ -605,31 +681,354 @@ func _creatures() -> void:
 
 
 # ------------------------------------------------------------------ shots
-func _shots() -> void:
-	for b in raid.bullets.list:
-		var head := View3D.lp3(b.pos, View3D.GUN_H)
-		var d3 := Vector3(b.dir.x, 0, b.dir.y)
-		# it leaves the barrel that is drawn and joins the line of the simulation after a few metres
-		if is_instance_valid(b.shooter) and b.dist < 96.0:
-			var r = view.rig_of(b.shooter)
-			if r and r.muzzle != Vector3.ZERO:
-				if not b.has("off"):
-					b["off"] = r.muzzle - View3D.lp3(b.pos - b.dir * b.dist, View3D.GUN_H)
-				head += (b.off as Vector3) * (1.0 - smoothstep(0.0, 96.0, b.dist))
-		var tail: Vector3 = head - d3 * minf(1.9, b.dist / 16.0 + 0.2)
-		var c := Color(1.0, 0.86, 0.5) if b.team == 0 else Color(1.0, 0.58, 0.32)
-		_streak(hot, tail, head, 0.16, 10, Color(c, 0.35), 1.2)
-		_streak(hot, tail, head, 0.032, 10, c, 7.0)
-	for f in raid.fx.flashes:
-		var r = view.rig_of(f.get("src"))
-		var p := View3D.lp3(f.pos, View3D.GUN_H)
-		if r and r.muzzle != Vector3.ZERO:
+func _shots(dt: float) -> void:
+	_step_bursts(dt)
+	_tracers()
+	_cool(dt)
+	_draw_bursts()
+	_step_flash_lights(dt)
+
+
+func _step_bursts(dt: float) -> void:
+	var i := 0
+	while i < bursts.size():
+		var b: Dictionary = bursts[i]
+		b.age = float(b.age) + dt
+		if float(b.age) >= float(b.life):
+			bursts.remove_at(i)
+			continue
+		var v: Vector3 = b.v
+		if float(b.grav) > 0.0:
+			v.y -= float(b.grav) * dt
+		if float(b.drag) > 0.0:
+			v *= exp(-float(b.drag) * dt)
+		var p: Vector3 = b.p + v * dt
+		if float(b.floor) > -50.0 and p.y < float(b.floor) and v.y < 0.0:
+			p.y = float(b.floor)
+			if int(b.bounce) > 0:
+				b.bounce = int(b.bounce) - 1
+				v.y = -v.y * 0.34
+				v.x *= 0.55
+				v.z *= 0.55
+			else:
+				v = Vector3.ZERO
+		b.v = v
+		b.p = p
+		i += 1
+
+
+func _draw_bursts() -> void:
+	for b: Dictionary in bursts:
+		var age: float = b.age
+		var life: float = b.life
+		var k := clampf(age / life, 0.0, 1.0)
+		var p: Vector3 = b.p
+		var col: Color = b.col
+		match int(b.kind):
+			0:      # muzzle flame tongue
+				var wd: float = float(b.size) * (0.68 + 0.52 * k)
+				var ln: float = float(b.len) * (0.72 + 0.55 * k)
+				var d: Vector3 = (b.dir as Vector3).normalized()
+				var a := (1.0 - k * 0.45) * col.a
+				_streak(hot, p, p + d * ln, wd, float(b.cell), Color(col.r, col.g, col.b, a), float(b.e))
+				_streak(hot, p, p + d * ln * 0.62, wd * 0.42, 4.0 + fposmod(float(b.cell) + 1.0, 4.0),
+					Color(1.0, 0.95, 0.84, a), float(b.e) * 1.4)
+			1:      # gas / smoke / dust puff
+				var w: float = float(b.size) + float(b.grow) * age
+				var a := col.a * minf(1.0, age * (18.0 if bool(b.hot) else 9.0))
+				a *= clampf((life - age) / maxf(life * 0.58, 0.02), 0.0, 1.0)
+				if a <= 0.002:
+					continue
+				var bs := _face(w, w, float(b.rot) + float(b.spin) * age)
+				var c := Color(col.r, col.g, col.b, a)
+				if bool(b.hot):
+					hot.put(bs, p, float(b.cell), c, float(b.e))
+				else:
+					low.put(bs, p, float(b.cell), c)
+			2:      # spark
+				var v: Vector3 = b.v
+				var w: float = float(b.size) * (1.0 - k * 0.65)
+				_streak(hot, p - v * 0.032, p, maxf(w, 0.008), 10.0, Color(col.r, col.g, col.b, col.a * (1.0 - k * 0.7)), float(b.e))
+			3:      # chip / splinter
+				var s: float = float(b.size)
+				var a := clampf((life - age) / maxf(life * 0.25, 0.02), 0.0, 1.0)
+				low.put(_face(s, s * 0.8, float(b.rot) + float(b.spin) * age), p, 15.0, Color(col.r, col.g, col.b, col.a * a))
+			4:      # additive glow ball
+				var w: float = float(b.size) * (0.85 + 0.35 * k)
+				hot.put(_face(w, w), p, 8.0, Color(col.r, col.g, col.b, col.a * (1.0 - k)), float(b.e))
+
+
+func _tracers() -> void:
+	var list: Array = raid.bullets.tracers if raid.bullets != null else []
+	for t: Dictionary in list:
+		var a: Vector3 = t.a
+		var b: Vector3 = t.b
+		var d := b - a
+		var L := d.length()
+		if L < 0.08:
+			continue
+		var dir := d / L
+		var age: float = t.age
+		var dur: float = t.dur
+		var k := clampf(age / maxf(dur, 0.001), 0.0, 1.0)
+		var col: Color = t.col
+		var style := str(t.style)
+		if style == "dash":
+			var f: float = t.f
+			var head_d := float(t.f) + float(t.speed) * age
+			var head := a + dir * clampf(head_d, 0.0, L)
+			var tail := a + dir * clampf(head_d - f, 0.0, L)
+			if head.distance_to(tail) < 0.06:
+				continue
+			var fade := 1.0 - smoothstep(0.82, 1.0, k)
+			_streak(hot, tail, head, 0.055, 10.0, Color(col.r, col.g, col.b, col.a * 0.34 * fade), 1.15)
+			_streak(hot, tail.lerp(head, 0.28), head, 0.019, 10.0, Color(1.0, 0.94, 0.82, minf(1.0, col.a * 1.35) * fade), 4.4)
+		elif style == "line":
+			var fade := clampf(1.0 - age / maxf(dur, 0.001), 0.0, 1.0)
+			var end := a + dir * minf(L, 26.0)
+			_streak(hot, a, end, 0.06, 10.0, Color(col.r, col.g, col.b, col.a * 0.26 * fade), 1.1)
+			_streak(hot, a, end, 0.014, 10.0, Color(1.0, 0.92, 0.76, minf(1.0, col.a * 1.25) * fade), 2.6)
+			if not bool(t.get("puffed", false)):
+				t["puffed"] = true
+				var dd := randf_range(0.5, 1.0)
+				while dd < minf(L, 24.0) and bursts.size() < 430:
+					if randf() < 0.72:
+						var at := a + dir * dd + Vector3(randf_range(-0.14, 0.14), randf_range(-0.06, 0.18), randf_range(-0.14, 0.14))
+						_add_dust(at, Vector3(randf_range(-0.35, 0.35), randf_range(0.08, 0.55), randf_range(-0.35, 0.35)),
+							randf_range(0.1, 0.16), randf_range(0.3, 0.55), Color(0.58, 0.53, 0.46, 0.13), 0.4)
+					dd += randf_range(1.05, 1.9)
+		elif style == "hair":
+			var half := minf(L, 9.0) * 0.28
+			var c0 := L * 0.55 - half + 20.0 * age
+			var p0 := a + dir * clampf(c0, 0.0, L)
+			var p1 := a + dir * clampf(c0 + half * 2.0, 0.0, L)
+			if p0.distance_to(p1) < 0.05:
+				continue
+			var fade := 1.0 - k
+			_streak(hot, p0, p1, 0.007, 10.0, Color(col.r, col.g, col.b, col.a * 0.95 * fade), 1.0)
+			_streak(hot, p0.lerp(p1, 0.35), p1, 0.003, 10.0, Color(1.0, 0.9, 0.74, col.a * 0.7 * fade), 2.2)
+
+
+func _cool(dt: float) -> void:
+	cool_t -= dt
+	if cool >= 0.23 and cool_t <= 0.0 and Game.ms() - _last_shot_ms > 95 and cool_pos != Vector3.ZERO:
+		cool -= 0.23
+		cool_t = 0.16
+		_add_dust(cool_pos, Vector3(randf_range(-0.12, 0.12), randf_range(0.45, 0.85), randf_range(-0.12, 0.12)),
+			randf_range(0.06, 0.1), randf_range(0.85, 1.35), Color(0.58, 0.58, 0.56, 0.24), 0.5)
+
+
+func _step_flash_lights(dt: float) -> void:
+	var i := flash_lights.size() - 1
+	while i >= 0:
+		var f: Array = flash_lights[i]
+		var l: OmniLight3D = f[0]
+		f[1] = float(f[1]) + dt
+		if float(f[1]) >= float(f[2]):
+			l.visible = false
+			l.light_energy = 0.0
+			flash_lights.remove_at(i)
+		else:
+			var k: float = 1.0 - float(f[1]) / float(f[2])
+			l.light_energy = float(f[3]) * k * k
+		i -= 1
+
+
+func _flash_light(p: Vector3, energy: float, life: float) -> void:
+	if energy <= 0.01:
+		return
+	var use: OmniLight3D = null
+	for l: OmniLight3D in _flash_pool:
+		if not l.visible:
+			use = l
+			break
+	if use == null and not _flash_pool.is_empty():
+		use = _flash_pool[0]
+	if use == null:
+		return
+	for j in range(flash_lights.size() - 1, -1, -1):
+		if flash_lights[j][0] == use:
+			flash_lights.remove_at(j)
+	use.visible = true
+	use.global_position = p
+	use.light_energy = energy
+	flash_lights.append([use, 0.0, maxf(life, 0.03), energy])
+
+
+func _burst_add(kind: int, p: Vector3, v: Vector3, life: float, size: float, col: Color, o := {}) -> void:
+	var d := {"kind": kind, "p": p, "v": v, "age": 0.0, "life": maxf(life, 0.01), "size": size,
+		"grow": float(o.get("grow", 0.0)), "col": col, "drag": float(o.get("drag", 0.0)),
+		"grav": float(o.get("grav", 0.0)), "dir": o.get("dir", Vector3.FORWARD),
+		"len": float(o.get("len", 0.0)), "cell": float(o.get("cell", 0.0)), "e": float(o.get("e", 1.0)),
+		"rot": float(o.get("rot", randf() * TAU)), "spin": float(o.get("spin", 0.0)),
+		"floor": float(o.get("floor", -99.0)), "hot": bool(o.get("hot", false)), "bounce": int(o.get("bounce", 0))}
+	bursts.append(d)
+	if bursts.size() > 460:
+		bursts.pop_front()
+
+
+func _add_dust(p: Vector3, v: Vector3, size: float, life: float, col: Color, grow := 0.45) -> void:
+	_burst_add(1, p, v, life, size, col, {"grow": grow, "drag": 2.7, "cell": float(randi() % 4), "spin": randf_range(-0.45, 0.45)})
+
+
+func _add_spark(p: Vector3, v: Vector3, life: float, size := 0.028, col := Color(1.0, 0.78, 0.42, 0.95)) -> void:
+	_burst_add(2, p, v, life, size, col, {"drag": 3.4, "grav": 5.5, "e": 4.4, "cell": 10.0, "floor": 0.02, "bounce": 1})
+
+
+func _add_chip(p: Vector3, v: Vector3, size: float, life: float, col: Color) -> void:
+	_burst_add(3, p, v, life, size, col, {"drag": 0.8, "grav": 9.0, "cell": 15.0, "spin": randf_range(-15.0, 15.0), "floor": 0.025, "bounce": 2})
+
+
+## Full muzzle blast: forward tongues, side tongues, glow, hot gas, smoke, sparks and light.
+## Matches the reference project's blast(); `flash_scale` carries the weapon's flash value.
+func muzzle_burst(src, dir2: Vector2, style_name: String, flash_scale: float, _team: int, fallback := Vector2.INF) -> void:
+	var p := Vector3.ZERO
+	if src != null and is_instance_valid(src) and view != null and view.has_method("rig_of"):
+		var r = view.rig_of(src)
+		if r != null and r.muzzle != Vector3.ZERO:
 			p = r.muzzle
-		var d := Vector3(f.dir.x, 0, f.dir.y).normalized()
-		var s: float = 0.2 * f.size * (0.65 + 0.5 * f.t / 0.05)
-		var cell := 4.0 + float(int(f.t * 977.0 + f.pos.x) % 4)
-		_streak(hot, p - d * 0.02, p + d * s, s * 0.95, cell, Color(1.0, 0.9, 0.72, 1.0), 4.0)
-		hot.put(_face(s * 1.5, s * 1.5), p + d * s * 0.2, 8, Color(1.0, 0.72, 0.36, 0.5), 1.6)
+	if p == Vector3.ZERO:
+		if fallback != Vector2.INF:
+			p = View3D.lp3(fallback, View3D.GUN_H)
+		elif src != null and is_instance_valid(src) and src.get("global_position") != null:
+			var gp: Vector2 = src.global_position
+			p = Vector3(gp.x / 16.0, GUN_Y, gp.y / 16.0)
+		else:
+			return
+	var d := Vector3(dir2.x, 0.0, dir2.y)
+	if d.length_squared() < 0.0004:
+		d = Vector3.RIGHT
+	d = d.normalized()
+	var side := Vector3(d.z, 0.0, -d.x)
+	var fs := clampf(flash_scale, 0.05, 1.7)
+	var st := style_of(style_name)
+	shot_events += 1
+	cool_pos = p + d * 0.12
+	_last_shot_ms = Game.ms()
+	cool = minf(1.4, cool + float(st.warm) * fs)
+
+	if fs > 0.16:
+		var tm := float(st.tongue[0])
+		var tx := float(st.tongue[1])
+		var wd := float(st.width) * fs * 1.12
+		var ln := randf_range(tm, tx) * fs * 0.62
+		var cell := float(randi() % 4)
+		_burst_add(0, p + d * 0.015, d * 0.6, 0.052, wd, Color(1.0, 0.78, 0.48, 0.96),
+			{"dir": d, "len": ln, "cell": cell, "e": 4.2})
+		_burst_add(0, p + d * 0.01, d * 0.4, 0.04, wd * 0.62, Color(1.0, 0.88, 0.66, 0.92),
+			{"dir": d, "len": ln * 0.72, "cell": fposmod(cell + 1.0, 4.0), "e": 4.8})
+		var smin: float = st.side[0]
+		var smax: float = st.side[1]
+		if smax > 0.01:
+			for s in [-1.0, 1.0]:
+				var ang: float = 1.36 * s
+				var sd := Vector3(d.x * cos(ang) - d.z * sin(ang), 0.0, d.x * sin(ang) + d.z * cos(ang)).normalized()
+				var sl := randf_range(smin, smax) * fs * 0.58
+				_burst_add(0, p + d * 0.02 + sd * 0.02, sd * 0.4, 0.036, 0.075 * fs,
+					Color(1.0, 0.7, 0.4, 0.86), {"dir": sd, "len": sl, "cell": float(randi() % 4), "e": 3.6})
+		var gl: float = float(st.glow) * fs
+		_burst_add(4, p + d * 0.08, Vector3.ZERO, 0.036, gl * 2.6, Color(1.0, 0.68, 0.36, 0.55), {"cell": 8.0, "e": 2.1})
+		_burst_add(4, p + d * 0.07, Vector3.ZERO, 0.028, gl * 0.85, Color(1.0, 0.93, 0.8, 0.95), {"cell": 8.0, "e": 3.6})
+		for i in int(st.gas):
+			var gv := d * randf_range(1.4, 5.4) * fs + side * randf_range(-0.7, 0.7) + Vector3.UP * randf_range(-0.1, 0.8)
+			_burst_add(1, p + d * randf_range(0.04, 0.16), gv, randf_range(0.05, 0.09),
+				randf_range(0.07, 0.11) * (0.7 + 0.4 * fs), Color(1.0, 0.44, 0.15, 0.48),
+				{"hot": true, "grow": 0.55, "drag": 4.6, "cell": float(randi() % 4), "e": 1.15})
+		for i in int(st.puffs):
+			var sv := d * randf_range(0.35, 2.0) * (0.45 + 0.65 * fs) + side * randf_range(-0.45, 0.45) + Vector3.UP * randf_range(0.06, 0.55)
+			_add_dust(p + d * randf_range(0.03, 0.2) + side * randf_range(-0.05, 0.05), sv,
+				randf_range(0.045, 0.09) * (0.72 + 0.45 * fs), randf_range(0.7, 1.18),
+				Color(0.6, 0.57, 0.52, 0.3), 0.62)
+		for i in int(st.sparks):
+			var kv := d * randf_range(4.0, 11.0) * fs + side * randf_range(-2.8, 2.8) + Vector3.UP * randf_range(-0.8, 2.1)
+			_add_spark(p + d * 0.12, kv, randf_range(0.07, 0.2), randf_range(0.022, 0.034))
+		_flash_light(p + d * 0.28 + Vector3.UP * 0.05, float(st.light) * fs, 0.085)
+	else:
+		# suppressed pistols: just a thin wisp and a little gas, no fireball
+		for i in 2:
+			_add_dust(p + d * 0.06, d * randf_range(0.4, 1.2) + Vector3.UP * randf_range(0.1, 0.45),
+				0.055, randf_range(0.35, 0.55), Color(0.6, 0.58, 0.55, 0.2), 0.42)
+
+
+## Impact burst at an exact 3D point: metal sparks, wood splinters, masonry chips and
+## dust, straw flecks, or a ground splash. Called after the wall / ground decal is placed.
+func impact3(p: Vector3, mat: String, power := 1.0, ground := false, normal := Vector3.UP, _n2 := Vector2.ZERO) -> void:
+	var away := normal.normalized() if normal.length_squared() > 0.001 else Vector3.UP
+	if ground:
+		away = Vector3.UP
+	var pw := clampf(power, 0.5, 2.2)
+	var side := away.cross(Vector3.UP)
+	if side.length_squared() < 0.001:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	var side2 := away.cross(side).normalized()
+	# helper to throw something around the surface normal
+	var toss := func(base: float, spread: float, up: float) -> Vector3:
+		return away * base + side * randf_range(-spread, spread) + side2 * randf_range(-spread, spread) + Vector3.UP * randf_range(0.0, up)
+
+	if ground:
+		var count := int(round(3.0 + 2.0 * pw))
+		for i in count:
+			var v: Vector3 = toss.call(randf_range(0.5, 2.4) * pw, 1.7 * pw, 2.8 * pw)
+			_add_dust(p + Vector3(randf_range(-0.12, 0.12), 0.06, randf_range(-0.12, 0.12)), v,
+				randf_range(0.1, 0.24) * (0.75 + 0.3 * pw), randf_range(0.42, 0.85),
+				Color(0.56, 0.49, 0.4, 0.4), 0.85)
+		for i in int(round(3.0 + pw * 2.0)):
+			var v: Vector3 = toss.call(randf_range(1.2, 3.8) * pw, 2.2 * pw, 3.2 * pw)
+			_add_chip(p + Vector3(randf_range(-0.08, 0.08), 0.04, randf_range(-0.08, 0.08)), v,
+				randf_range(0.025, 0.055), randf_range(0.55, 0.95), Color(0.36, 0.3, 0.23, 0.95))
+		if pw > 1.2:
+			for i in 2:
+				_add_dust(p + Vector3(randf_range(-0.2, 0.2), 0.1, randf_range(-0.2, 0.2)),
+					Vector3(randf_range(-1.4, 1.4), randf_range(0.3, 0.9), randf_range(-1.4, 1.4)),
+					0.2 * pw, randf_range(0.6, 1.0), Color(0.58, 0.52, 0.44, 0.3), 1.0)
+		return
+
+	match mat:
+		"metal":
+			_burst_add(4, p + away * 0.045, Vector3.ZERO, 0.06, 0.16 * pw, Color(1.0, 0.8, 0.44, 0.8), {"cell": 8.0, "e": 2.8})
+			for i in int(round(5.0 + 3.0 * pw)):
+				var v: Vector3 = toss.call(randf_range(2.4, 8.5) * pw, 3.6 * pw, 2.8 * pw)
+				_add_spark(p + away * 0.04, v, randf_range(0.12, 0.28), randf_range(0.025, 0.04))
+			for i in 2:
+				_add_dust(p + away * 0.05, away * randf_range(0.3, 1.1) + Vector3.UP * randf_range(0.1, 0.35),
+					randf_range(0.07, 0.12) * pw, randf_range(0.28, 0.48), Color(0.45, 0.45, 0.47, 0.32), 0.32)
+		"wood":
+			for i in int(round(3.0 + 2.0 * pw)):
+				var v: Vector3 = toss.call(randf_range(0.9, 3.2) * pw, 2.2 * pw, 2.4 * pw)
+				_add_chip(p + away * 0.03, v, randf_range(0.028, 0.065), randf_range(0.5, 0.85), Color(0.62, 0.44, 0.26, 0.96))
+			for i in 2:
+				_add_dust(p + away * 0.05, away * randf_range(0.3, 1.2) + Vector3.UP * randf_range(0.08, 0.42),
+					randf_range(0.08, 0.15) * pw, randf_range(0.35, 0.62), Color(0.56, 0.44, 0.31, 0.38), 0.52)
+			if randf() < 0.3:
+				_add_spark(p + away * 0.03, toss.call(randf_range(1.5, 4.0), 1.6, 1.5), 0.12, 0.024)
+		"straw":
+			for i in int(round(3.0 + 1.5 * pw)):
+				var v: Vector3 = toss.call(randf_range(0.8, 2.8) * pw, 2.0 * pw, 2.2 * pw)
+				_add_chip(p + away * 0.03, v, randf_range(0.022, 0.05), randf_range(0.45, 0.8), Color(0.82, 0.68, 0.38, 0.96))
+			_add_dust(p + away * 0.05, away * 0.8 + Vector3.UP * 0.25, 0.13 * pw, 0.45, Color(0.72, 0.59, 0.39, 0.36), 0.45)
+		"sand":
+			for i in int(round(2.0 + 1.5 * pw)):
+				_add_dust(p + away * 0.05, away * randf_range(0.3, 1.3) + Vector3.UP * randf_range(0.1, 0.5),
+					randf_range(0.09, 0.17) * pw, randf_range(0.4, 0.7), Color(0.62, 0.53, 0.38, 0.4), 0.6)
+			for i in 2:
+				_add_chip(p + away * 0.03, toss.call(randf_range(0.8, 2.2), 1.8, 1.8), 0.03, 0.5, Color(0.48, 0.4, 0.29, 0.9))
+		"body":
+			for i in 2:
+				_add_dust(p + away * 0.04, away * randf_range(0.4, 1.2) + Vector3.UP * randf_range(0.1, 0.4),
+					randf_range(0.05, 0.08), randf_range(0.25, 0.42), Color(0.5, 0.4, 0.34, 0.32), 0.35)
+		_:
+			# concrete / brick / masonry
+			for i in int(round(3.0 + 2.5 * pw)):
+				var v: Vector3 = toss.call(randf_range(1.0, 3.6) * pw, 2.4 * pw, 2.4 * pw)
+				var cc := Color(0.5, 0.47, 0.43, 0.95) if mat == "brick" else Color(0.64, 0.62, 0.57, 0.95)
+				_add_chip(p + away * 0.03, v, randf_range(0.025, 0.058), randf_range(0.45, 0.8), cc)
+			for i in int(round(2.0 + pw)):
+				_add_dust(p + away * 0.06, away * randf_range(0.3, 1.35) * pw + Vector3.UP * randf_range(0.08, 0.52),
+					randf_range(0.09, 0.18) * pw, randf_range(0.4, 0.75),
+					Color(0.62, 0.6, 0.56, 0.42) if mat != "brick" else Color(0.58, 0.44, 0.38, 0.42), 0.66)
+			if randf() < 0.4:
+				_add_spark(p + away * 0.03, toss.call(randf_range(1.6, 4.5) * pw, 2.0, 1.8), 0.12, 0.024)
 
 
 ## Lenses that shine (torches, the searchlight of the camp) and burning signal flares.
