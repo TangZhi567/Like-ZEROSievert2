@@ -62,6 +62,13 @@ func _social(r: Raid) -> void:
 
 func _tasks(r: Raid) -> void:
 	Game.new_game()
+	# Cancelling a side job is only offered in a safe zone, so open the screens in camp.
+	Main.next = "hub"
+	Game.change_scene("res://scenes/main.tscn")
+	if Game.entering:
+		await Game.entered
+	await AutoTest.frames(4)
+	r = _raid()
 	var id := "w_mechanic_parts"
 	var giver := "mechanic"
 	Game.accept_quest("m_listen")

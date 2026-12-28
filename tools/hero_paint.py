@@ -1179,7 +1179,23 @@ def _visor(t):
 
 # ------------------------------------------------------------------ out
 SLOPE = 1.5                      # steepest slope the normal map can hold
-GODOT = os.environ.get("GODOT", r"D:\soft\Godot\Godot_v4.8-stable_win64\Godot_v4.8-stable_win64_console.exe")
+def _find_godot():
+    env = os.environ.get("GODOT")
+    if env:
+        return env
+    names = ["Godot_v4.8-stable_win64_console.exe", "Godot_v4.8-stable_win64.exe"]
+    cands = []
+    for drive in "CDEFGH":
+        for sub in (r"soft\Godot\Godot_v4.8-stable_win64", r"Godot\editor", r"Godot\Godot_v4.8-stable_win64", r"Godot"):
+            for name in names:
+                cands.append(f"{drive}:\\{sub}\\{name}")
+    for path in cands:
+        if os.path.exists(path):
+            return path
+    return r"D:\soft\Godot\Godot_v4.8-stable_win64\Godot_v4.8-stable_win64_console.exe"
+
+
+GODOT = _find_godot()
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 

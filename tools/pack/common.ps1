@@ -7,7 +7,22 @@
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $env:TEMP -or -not (Test-Path $env:TEMP)) { throw "TEMP is not set" }
 $Work = Join-Path $env:TEMP "greypine_pack"
-$Godot = if ($env:GREYPINE_GODOT) { $env:GREYPINE_GODOT } else { "D:\soft\Godot\Godot_v4.8-stable_win64\Godot_v4.8-stable_win64.exe" }
+$Godot = $env:GREYPINE_GODOT
+if (-not $Godot) {
+    $candidates = @()
+    foreach ($d in @("C", "D", "E", "F", "G", "H")) {
+        $candidates += "${d}:\soft\Godot\Godot_v4.8-stable_win64\Godot_v4.8-stable_win64.exe"
+        $candidates += "${d}:\Godot\editor\Godot_v4.8-stable_win64.exe"
+        $candidates += "${d}:\Godot\Godot_v4.8-stable_win64\Godot_v4.8-stable_win64.exe"
+        $candidates += "${d}:\Godot\Godot_v4.8-stable_win64.exe"
+    }
+    $found = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $found) {
+        $cmd = Get-Command godot.exe, godot4.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($cmd) { $found = $cmd.Source }
+    }
+    $Godot = if ($found) { $found } else { "D:\soft\Godot\Godot_v4.8-stable_win64\Godot_v4.8-stable_win64.exe" }
+}
 $Template = "windows_release_x86_64.exe"
 $Preset = "Windows"
 New-Item -ItemType Directory -Force "$Work\logs" | Out-Null

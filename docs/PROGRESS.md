@@ -658,7 +658,7 @@ Before giving it to anyone:
 - [x] title: "新的开始" asks first when there is a save; the old one stays as save_old.json (`Game.put_save_aside`)
 - [x] saves are written to a temporary file and swapped in, the one before stays as save_backup.json; a save that cannot be read is
   put aside and the backup used, and the title says so (`Game.save_note`)
-- [ ] closing the window mid-raid keeps all gear (the pause menu's quit counts as death)
+- [x] closing the window mid-raid counts as abandoning the raid (fixed 0.4.1: `Main._close_requested` drops carried gear and saves; the pause menu's quit already counted as death)
 - [x] icon, version number, export preset (without scripts/tests, scripts/proto, art_refs, test_shots, demo, docs, tools)
 - [x] licences: Godot's and the third-party notices ship as LICENSES.txt next to the game
 - [ ] no code signature (Windows warns about an unknown publisher); tried on this one computer only

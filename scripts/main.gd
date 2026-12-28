@@ -7,6 +7,7 @@ static var first := true
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false      # closing the window goes through _close_requested
 	if Game.stash == null:
 		Game.new_game()
 	var target := next
@@ -39,6 +40,26 @@ func _ready() -> void:
 		await get_tree().process_frame
 	_build_scene(target)
 	Game.finish_entry()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_close_requested()
+
+
+## Closing the window mid-raid counts as abandoning the raid, the same as quitting from the pause
+## menu: carried gear and loot are lost and the result is saved. Otherwise Alt+F4 would be a free
+## extraction. Camp, title and already-finished raids just close.
+func _close_requested() -> void:
+	if Game.quitting:
+		return
+	for c in get_children():
+		if c is Raid and c.mode == "raid" and not c.title_mode and c.state == "play":
+			if c.player and not c.player.dead:
+				c.player.hp = 0.0
+				c.player.die(null)
+			break
+	Game.quit_game()
 
 
 func _build_scene(target: String) -> void:
