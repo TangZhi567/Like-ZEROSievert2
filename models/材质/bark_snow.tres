@@ -1,0 +1,21 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/hd/bark.gdshader" id="1_kwvlv"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/pine_bark_a.png" id="2_hdslm"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/pine_bark_n.png" id="3_ai2hq"]
+[ext_resource type="Texture2D" path="res://assets/tex/noise.png" id="4_qspuj"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_kwvlv")
+shader_parameter/soft = 0.0
+shader_parameter/push = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/push_go = PackedVector2Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/push_n = 0
+shader_parameter/bark_a = ExtResource("2_hdslm")
+shader_parameter/bark_n = ExtResource("3_ai2hq")
+shader_parameter/noise_tex = ExtResource("4_qspuj")
+shader_parameter/moss = 0.0
+shader_parameter/climb = 1.0
+shader_parameter/snow = 1.0
+shader_parameter/hole_on = 1.0

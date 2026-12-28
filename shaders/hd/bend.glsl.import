@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://j7y54etjd6l0"
+path="res://.godot/imported/bend.glsl-704fc8e55de2a7c383d76f4020904095.res"
+
+[deps]
+
+source_file="res://shaders/hd/bend.glsl"
+dest_files=["res://.godot/imported/bend.glsl-704fc8e55de2a7c383d76f4020904095.res"]
+
+[params]
+

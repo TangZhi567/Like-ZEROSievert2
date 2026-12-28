@@ -1,0 +1,183 @@
+{
+ "v": 1,
+ "money": 23400,
+ "day": 4,
+ "raids": 3,
+ "level": 2,
+ "xp": 140,
+ "skill_points": 1,
+ "hp": 88.0,
+ "food": 71.0,
+ "water": 64.0,
+ "rad": 12.0,
+ "stash": {
+  "title": "仓库",
+  "w": 10,
+  "h": 14,
+  "items": [
+   {
+    "data": {
+     "ammo": 5,
+     "cond": 61.0
+    },
+    "id": "toz12",
+    "n": 1,
+    "rot": false,
+    "uid": 5,
+    "x": 0,
+    "y": 0
+   },
+   {
+    "data": {},
+    "id": "a_12ga",
+    "n": 20,
+    "rot": false,
+    "uid": 6,
+    "x": 4,
+    "y": 0
+   },
+   {
+    "data": {
+     "uses": 3
+    },
+    "id": "medkit",
+    "n": 1,
+    "rot": false,
+    "uid": 7,
+    "x": 5,
+    "y": 0
+   },
+   {
+    "data": {},
+    "id": "water",
+    "n": 3,
+    "rot": false,
+    "uid": 8,
+    "x": 0,
+    "y": 2
+   }
+  ]
+ },
+ "pockets": {
+  "title": "口袋",
+  "w": 5,
+  "h": 2,
+  "items": [
+   {
+    "data": {},
+    "id": "a_762x39",
+    "n": 60,
+    "rot": false,
+    "uid": 1,
+    "x": 0,
+    "y": 0
+   },
+   {
+    "data": {},
+    "id": "bandage",
+    "n": 2,
+    "rot": false,
+    "uid": 2,
+    "x": 1,
+    "y": 0
+   }
+  ]
+ },
+ "bag": {
+  "title": "小背包",
+  "w": 5,
+  "h": 4,
+  "items": [
+   {
+    "data": {},
+    "id": "a_9x18",
+    "n": 24,
+    "rot": false,
+    "uid": 3,
+    "x": 0,
+    "y": 0
+   }
+  ]
+ },
+ "gear": {
+  "armor": {},
+  "bag": {
+   "data": {},
+   "id": "bag_small",
+   "n": 1,
+   "rot": false,
+   "uid": 9,
+   "x": 0,
+   "y": 0
+  },
+  "w0": {
+   "data": {
+    "ammo": 30,
+    "cond": 84.0,
+    "mods": {
+     "optic": "opt_rd"
+    }
+   },
+   "id": "kr7",
+   "n": 1,
+   "rot": false,
+   "uid": 10,
+   "x": 0,
+   "y": 0
+  },
+  "w1": {
+   "data": {
+    "ammo": 8
+   },
+   "id": "pm9",
+   "n": 1,
+   "rot": false,
+   "uid": 11,
+   "x": 0,
+   "y": 0
+  }
+ },
+ "quests": [
+  {
+   "id": "w_raiders",
+   "progress": 2
+  },
+  {
+   "id": "i_soil",
+   "progress": 0
+  }
+ ],
+ "quests_done": [
+  "w_supply"
+ ],
+ "rep": {
+  "institute": 0.0,
+  "wardens": 8.0
+ },
+ "stats": {
+  "deaths": 1,
+  "extracts": 2,
+  "hounds": 2,
+  "kills": 7
+ },
+ "skills": {},
+ "base": {
+  "workbench": 1
+ },
+ "base_log": [],
+ "hints": {
+  "grenade": true
+ },
+ "world": {
+  "day": 4,
+  "events": [
+   {
+    "kind": "reinforce"
+   },
+   {
+    "kind": "airdrop"
+   }
+  ],
+  "threat": 2
+ }
+}

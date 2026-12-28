@@ -1,0 +1,34 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/hd/ground.gdshader" id="1_ycjh5"]
+[ext_resource type="Texture2D" path="res://levels/forest/preview/cover.res" id="2_08lh7"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/ground_a.png" id="3_1hk84"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/ground_n.png" id="4_2uqph"]
+[ext_resource type="Texture2D" path="res://levels/forest/preview/land.res" id="5_8arue"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/mat_a.png" id="6_d064w"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/mat_n.png" id="7_toir0"]
+[ext_resource type="Texture2D" path="res://assets/tex/noise.png" id="8_dn6hm"]
+[ext_resource type="Texture2D" path="res://levels/forest/preview/stuff.res" id="9_jyho1"]
+[ext_resource type="Texture2D" path="res://levels/forest/preview/terrain.res" id="10_ilkgf"]
+[ext_resource type="Texture2D" path="res://levels/forest/preview/veg.res" id="11_pbp6b"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_ycjh5")
+shader_parameter/gnd_a = ExtResource("3_1hk84")
+shader_parameter/gnd_n = ExtResource("4_2uqph")
+shader_parameter/mat_a = ExtResource("6_d064w")
+shader_parameter/mat_n = ExtResource("7_toir0")
+shader_parameter/noise_tex = ExtResource("8_dn6hm")
+shader_parameter/terrain = ExtResource("10_ilkgf")
+shader_parameter/cover = ExtResource("2_08lh7")
+shader_parameter/land = ExtResource("5_8arue")
+shader_parameter/stuff = ExtResource("9_jyho1")
+shader_parameter/veg = ExtResource("11_pbp6b")
+shader_parameter/map_m = Vector2(270, 190)
+shader_parameter/land_rim = 16.0
+shader_parameter/rad_zones = PackedVector4Array(30.082739, 59.408215, 6.881531, 0, 198.96736, 116.75455, 7.6233397, 0, 101.865265, 116.57969, 8.339948, 0, 31.28926, 25.85425, 6.8485293, 0)
+shader_parameter/rad_n = 4
+shader_parameter/turf_dark = Vector3(0.8, 0.88, 0.86)
+shader_parameter/turf_light = Vector3(1.16, 1.08, 0.9)
+shader_parameter/litter = Vector3(1, 1, 1)

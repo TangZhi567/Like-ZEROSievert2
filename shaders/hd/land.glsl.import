@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://ewp66iw0sorv"
+path="res://.godot/imported/land.glsl-e0ae7dfbb1c7492103f7373d733a8c7b.res"
+
+[deps]
+
+source_file="res://shaders/hd/land.glsl"
+dest_files=["res://.godot/imported/land.glsl-e0ae7dfbb1c7492103f7373d733a8c7b.res"]
+
+[params]
+

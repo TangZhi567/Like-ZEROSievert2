@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/hd/poster.gdshader" id="1_3cosf"]
+[ext_resource type="Texture2D" path="res://assets/tex/noise.png" id="2_a8eod"]
+[ext_resource type="Texture2D" path="res://assets/tex/posters.png" id="3_n5thk"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_3cosf")
+shader_parameter/posters = ExtResource("3_n5thk")
+shader_parameter/noise_tex = ExtResource("2_a8eod")

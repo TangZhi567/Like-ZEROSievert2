@@ -1,0 +1,2681 @@
+{
+ "att_opt_6x": {
+  "size": [
+   20,
+   9
+  ],
+  "origin": [
+   9.0,
+   8.0
+  ],
+  "len": 0.0
+ },
+ "icon_opt_6x": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "att_muz_sup545": {
+  "size": [
+   10,
+   7
+  ],
+  "origin": [
+   1.0,
+   3.0
+  ],
+  "len": 7.6
+ },
+ "icon_muz_sup545": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "att_mag_kr5_45": {
+  "size": [
+   10,
+   13
+  ],
+  "origin": [
+   1.0,
+   2.0
+  ],
+  "len": 0.0
+ },
+ "icon_mag_kr5_45": {
+  "size": [
+   16,
+   32
+  ]
+ },
+ "att_mag_bk71": {
+  "size": [
+   12,
+   14
+  ],
+  "origin": [
+   5.0,
+   2.0
+  ],
+  "len": 0.0
+ },
+ "icon_mag_bk71": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "att_mag_dr20": {
+  "size": [
+   7,
+   12
+  ],
+  "origin": [
+   1.0,
+   2.0
+  ],
+  "len": 0.0
+ },
+ "icon_mag_dr20": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "att_mag_vk30": {
+  "size": [
+   8,
+   13
+  ],
+  "origin": [
+   1.0,
+   2.0
+  ],
+  "len": 0.0
+ },
+ "icon_mag_vk30": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "att_grip_bi": {
+  "size": [
+   10,
+   11
+  ],
+  "origin": [
+   5.0,
+   2.0
+  ],
+  "len": 0.0
+ },
+ "icon_grip_bi": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "att_load_rv": {
+  "size": [
+   6,
+   6
+  ],
+  "origin": [
+   3.0,
+   3.0
+  ],
+  "len": 0.0
+ },
+ "icon_load_rv": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "att_opt_rd": {
+  "size": [
+   7,
+   7
+  ],
+  "origin": [
+   3.0,
+   6.0
+  ],
+  "len": 0.0
+ },
+ "icon_opt_rd": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "att_opt_4x": {
+  "size": [
+   15,
+   8
+  ],
+  "origin": [
+   7.0,
+   7.0
+  ],
+  "len": 0.0
+ },
+ "icon_opt_4x": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "att_muz_sup9": {
+  "size": [
+   9,
+   6
+  ],
+  "origin": [
+   1.0,
+   3.0
+  ],
+  "len": 6.4
+ },
+ "icon_muz_sup9": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "att_muz_sup762": {
+  "size": [
+   11,
+   8
+  ],
+  "origin": [
+   1.0,
+   4.0
+  ],
+  "len": 8.4
+ },
+ "icon_muz_sup762": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "att_muz_brake": {
+  "size": [
+   6,
+   6
+  ],
+  "origin": [
+   1.0,
+   3.0
+  ],
+  "len": 3.0
+ },
+ "icon_muz_brake": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "att_muz_choke": {
+  "size": [
+   5,
+   6
+  ],
+  "origin": [
+   1.0,
+   3.0
+  ],
+  "len": 2.2
+ },
+ "icon_muz_choke": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "att_grip_v": {
+  "size": [
+   5,
+   9
+  ],
+  "origin": [
+   2.0,
+   1.0
+  ],
+  "len": 0.0
+ },
+ "icon_grip_v": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "att_grip_a": {
+  "size": [
+   8,
+   7
+  ],
+  "origin": [
+   4.0,
+   2.0
+  ],
+  "len": 0.0
+ },
+ "icon_grip_a": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "att_mag_kr45": {
+  "size": [
+   10,
+   14
+  ],
+  "origin": [
+   1.0,
+   2.0
+  ],
+  "len": 0.0
+ },
+ "icon_mag_kr45": {
+  "size": [
+   16,
+   32
+  ]
+ },
+ "att_mag_vsk50": {
+  "size": [
+   11,
+   13
+  ],
+  "origin": [
+   4.0,
+   2.0
+  ],
+  "len": 0.0
+ },
+ "icon_mag_vsk50": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "att_mag_pm12": {
+  "size": [
+   6,
+   9
+  ],
+  "origin": [
+   2.0,
+   2.0
+  ],
+  "len": 0.0
+ },
+ "icon_mag_pm12": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "att_mag_tube": {
+  "size": [
+   10,
+   5
+  ],
+  "origin": [
+   2.0,
+   2.0
+  ],
+  "len": 0.0
+ },
+ "icon_mag_tube": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "att_mag_mr10": {
+  "size": [
+   7,
+   9
+  ],
+  "origin": [
+   1.0,
+   2.0
+  ],
+  "len": 0.0
+ },
+ "icon_mag_mr10": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "att_stock_tac": {
+  "size": [
+   14,
+   9
+  ],
+  "origin": [
+   12.0,
+   4.0
+  ],
+  "len": 0.0
+ },
+ "icon_stock_tac": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "icon_pm9": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "icon_vsk": {
+  "size": [
+   48,
+   32
+  ]
+ },
+ "icon_kr7": {
+  "size": [
+   64,
+   32
+  ]
+ },
+ "icon_toz12": {
+  "size": [
+   64,
+   16
+  ]
+ },
+ "icon_mr3": {
+  "size": [
+   80,
+   16
+  ]
+ },
+ "icon_gunpowder": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_cloth": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_tools": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "icon_relay_module": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_drop_manifest": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_rad_sample": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_signal_flare": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_grenade": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_waybill": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_a_9x18": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_a_9x19": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_a_762x39": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_a_12ga": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_a_762x54": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_bandage": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_medkit": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "icon_splint": {
+  "size": [
+   16,
+   32
+  ]
+ },
+ "icon_antirad": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_painkiller": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_canned_meat": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_crackers": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_water": {
+  "size": [
+   16,
+   32
+  ]
+ },
+ "icon_kvass": {
+  "size": [
+   16,
+   32
+  ]
+ },
+ "icon_scrap": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_wires": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_battery": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_radio_parts": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "icon_gold_chain": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_old_watch": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_vodka": {
+  "size": [
+   16,
+   32
+  ]
+ },
+ "icon_cigarettes": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_gas_filter": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_documents": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "icon_hound_fang": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_vest_light": {
+  "size": [
+   48,
+   48
+  ]
+ },
+ "icon_vest_heavy": {
+  "size": [
+   48,
+   48
+  ]
+ },
+ "icon_bag_small": {
+  "size": [
+   48,
+   48
+  ]
+ },
+ "icon_bag_large": {
+  "size": [
+   64,
+   64
+  ]
+ },
+ "icon_key_sawmill": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_key_tunnel": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_rv44": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "icon_bk41": {
+  "size": [
+   48,
+   32
+  ]
+ },
+ "icon_db12": {
+  "size": [
+   48,
+   16
+  ]
+ },
+ "icon_kr5": {
+  "size": [
+   48,
+   32
+  ]
+ },
+ "icon_dr10": {
+  "size": [
+   80,
+   16
+  ]
+ },
+ "icon_vk9": {
+  "size": [
+   64,
+   32
+  ]
+ },
+ "icon_rl75": {
+  "size": [
+   80,
+   32
+  ]
+ },
+ "icon_a_11mm": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_a_545x39": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_a_9x39": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_suit_haz": {
+  "size": [
+   48,
+   48
+  ]
+ },
+ "icon_vest_plate": {
+  "size": [
+   48,
+   48
+  ]
+ },
+ "icon_mut_tissue": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_mut_gland": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_brute_heart": {
+  "size": [
+   32,
+   32
+  ]
+ },
+ "icon_lab_card": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_lab_data": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_tower_core": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "icon_gate_key": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_route_map": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "icon_serum": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_microscope": {
+  "size": [
+   32,
+   32
+  ]
+ },
+ "icon_silver_fork": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_icon_frame": {
+  "size": [
+   32,
+   32
+  ]
+ },
+ "icon_coffee": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_chocolate": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_med_records": {
+  "size": [
+   32,
+   16
+  ]
+ },
+ "icon_fuse": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_power_cell": {
+  "size": [
+   16,
+   32
+  ]
+ },
+ "icon_dog_tag": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "icon_town_key": {
+  "size": [
+   16,
+   16
+  ]
+ },
+ "body_player": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_raider_a": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_raider_b": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_raider_c": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_trader": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_raider_elite": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_scientist": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_deserter": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_guard": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_raider_sniper": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_tower_guard": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_tower_officer": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_tower_sniper": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_boss_badger": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "body_boss_crow": {
+  "size": [
+   288,
+   52
+  ],
+  "frames": 8,
+  "frame_w": 36,
+  "frame_h": 52,
+  "origin": [
+   18,
+   42
+  ],
+  "gun_pivot": [
+   2.0,
+   -10.0
+  ],
+  "shoulder_front": [
+   4.0,
+   -14.0
+  ],
+  "shoulder_back": [
+   -4.0,
+   -14.4
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ "gun_pm9": {
+  "size": [
+   14,
+   20
+  ],
+  "pivot": [
+   3.8,
+   10.0
+  ],
+  "hand_back": [
+   0.0,
+   1.2
+  ],
+  "hand_front": [
+   1.0,
+   0.5
+  ],
+  "muzzle": [
+   7.8,
+   0
+  ],
+  "anc_muzzle": [
+   7.8,
+   0.0
+  ],
+  "anc_mag": [
+   0.4,
+   1.5
+  ]
+ },
+ "gun_vsk": {
+  "size": [
+   28,
+   20
+  ],
+  "pivot": [
+   10.2,
+   10.0
+  ],
+  "hand_back": [
+   0.6,
+   1.2
+  ],
+  "hand_front": [
+   10.4,
+   0.5
+  ],
+  "muzzle": [
+   14.8,
+   0
+  ],
+  "anc_optic": [
+   3.6,
+   -1.8
+  ],
+  "anc_muzzle": [
+   14.8,
+   0.0
+  ],
+  "anc_grip": [
+   8.4,
+   1.2
+  ],
+  "anc_mag": [
+   3.6,
+   1.4
+  ],
+  "anc_stock": [
+   -1.6,
+   0.0
+  ]
+ },
+ "gun_kr7": {
+  "size": [
+   40,
+   20
+  ],
+  "pivot": [
+   12.2,
+   10.0
+  ],
+  "hand_back": [
+   1.2,
+   1.2
+  ],
+  "hand_front": [
+   12.4,
+   0.5
+  ],
+  "muzzle": [
+   25.2,
+   0
+  ],
+  "anc_optic": [
+   2.8,
+   -1.8
+  ],
+  "anc_muzzle": [
+   25.2,
+   0.0
+  ],
+  "anc_grip": [
+   13.2,
+   1.7
+  ],
+  "anc_mag": [
+   4.6,
+   1.4
+  ],
+  "anc_stock": [
+   -1.6,
+   0.0
+  ]
+ },
+ "gun_toz12": {
+  "size": [
+   39,
+   20
+  ],
+  "pivot": [
+   12.2,
+   10.0
+  ],
+  "hand_back": [
+   0.8,
+   1.2
+  ],
+  "hand_front": [
+   13.2,
+   0.5
+  ],
+  "muzzle": [
+   24.2,
+   0
+  ],
+  "anc_optic": [
+   1.6,
+   -1.9
+  ],
+  "anc_muzzle": [
+   24.2,
+   -0.6
+  ],
+  "anc_mag": [
+   18.8,
+   1.1
+  ]
+ },
+ "gun_mr3": {
+  "size": [
+   46,
+   20
+  ],
+  "pivot": [
+   13.0,
+   10.0
+  ],
+  "hand_back": [
+   1.2,
+   1.2
+  ],
+  "hand_front": [
+   14.0,
+   0.5
+  ],
+  "muzzle": [
+   30.4,
+   0
+  ],
+  "anc_muzzle": [
+   30.4,
+   0.0
+  ],
+  "anc_mag": [
+   3.2,
+   1.4
+  ]
+ },
+ "gun_rv44": {
+  "size": [
+   18,
+   20
+  ],
+  "pivot": [
+   4.8,
+   10.0
+  ],
+  "hand_back": [
+   -0.2,
+   1.2
+  ],
+  "hand_front": [
+   0.8,
+   0.5
+  ],
+  "muzzle": [
+   10.6,
+   0
+  ],
+  "anc_mag": [
+   1.8,
+   0.2
+  ]
+ },
+ "gun_bk41": {
+  "size": [
+   33,
+   20
+  ],
+  "pivot": [
+   12.8,
+   10.0
+  ],
+  "hand_back": [
+   0.8,
+   1.2
+  ],
+  "hand_front": [
+   7.8,
+   0.5
+  ],
+  "muzzle": [
+   17.2,
+   0
+  ],
+  "anc_muzzle": [
+   17.2,
+   0.0
+  ],
+  "anc_mag": [
+   3.8,
+   1.4
+  ]
+ },
+ "gun_db12": {
+  "size": [
+   24,
+   20
+  ],
+  "pivot": [
+   8.2,
+   10.0
+  ],
+  "hand_back": [
+   -0.8,
+   1.2
+  ],
+  "hand_front": [
+   6.8,
+   0.5
+  ],
+  "muzzle": [
+   13.6,
+   0
+  ],
+  "anc_muzzle": [
+   13.6,
+   -0.2
+  ]
+ },
+ "gun_kr5": {
+  "size": [
+   34,
+   20
+  ],
+  "pivot": [
+   12.4,
+   10.0
+  ],
+  "hand_back": [
+   1.0,
+   1.2
+  ],
+  "hand_front": [
+   10.4,
+   0.5
+  ],
+  "muzzle": [
+   19.4,
+   0
+  ],
+  "anc_optic": [
+   2.8,
+   -1.7
+  ],
+  "anc_muzzle": [
+   19.4,
+   0.0
+  ],
+  "anc_grip": [
+   10.8,
+   1.5
+  ],
+  "anc_mag": [
+   4.0,
+   1.4
+  ],
+  "anc_stock": [
+   -1.6,
+   0.0
+  ]
+ },
+ "gun_dr10": {
+  "size": [
+   45,
+   20
+  ],
+  "pivot": [
+   13.8,
+   10.0
+  ],
+  "hand_back": [
+   1.0,
+   1.2
+  ],
+  "hand_front": [
+   13.2,
+   0.5
+  ],
+  "muzzle": [
+   28.8,
+   0
+  ],
+  "anc_optic": [
+   2.8,
+   -1.6
+  ],
+  "anc_muzzle": [
+   28.8,
+   0.0
+  ],
+  "anc_grip": [
+   14.0,
+   1.4
+  ],
+  "anc_mag": [
+   4.4,
+   1.4
+  ]
+ },
+ "gun_vk9": {
+  "size": [
+   39,
+   20
+  ],
+  "pivot": [
+   13.6,
+   10.0
+  ],
+  "hand_back": [
+   1.2,
+   1.2
+  ],
+  "hand_front": [
+   7.2,
+   0.5
+  ],
+  "muzzle": [
+   22.4,
+   0
+  ],
+  "anc_optic": [
+   1.8,
+   -2.2
+  ],
+  "anc_grip": [
+   7.2,
+   1.4
+  ],
+  "anc_mag": [
+   -6.0,
+   2.0
+  ]
+ },
+ "gun_rl75": {
+  "size": [
+   46,
+   24
+  ],
+  "pivot": [
+   13.8,
+   12.0
+  ],
+  "hand_back": [
+   1.2,
+   1.2
+  ],
+  "hand_front": [
+   13.2,
+   0.5
+  ],
+  "muzzle": [
+   30.0,
+   0
+  ],
+  "anc_optic": [
+   3.6,
+   -2.0
+  ],
+  "anc_muzzle": [
+   30.0,
+   0.0
+  ],
+  "anc_grip": [
+   17.2,
+   1.0
+  ]
+ },
+ "hound": {
+  "size": [
+   448,
+   32
+  ],
+  "frames": 8,
+  "frame_w": 56,
+  "frame_h": 32,
+  "origin": [
+   24,
+   26
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "run": [
+    2,
+    3,
+    4,
+    5
+   ],
+   "bite": [
+    6,
+    7
+   ]
+  }
+ },
+ "mutant_0": {
+  "size": [
+   726,
+   60
+  ],
+  "frames": 11,
+  "frame_w": 66,
+  "frame_h": 60,
+  "origin": [
+   24,
+   50
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "attack": [
+    8,
+    9,
+    10
+   ]
+  }
+ },
+ "mutant_1": {
+  "size": [
+   726,
+   60
+  ],
+  "frames": 11,
+  "frame_w": 66,
+  "frame_h": 60,
+  "origin": [
+   24,
+   50
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "attack": [
+    8,
+    9,
+    10
+   ]
+  }
+ },
+ "mutant_2": {
+  "size": [
+   726,
+   60
+  ],
+  "frames": 11,
+  "frame_w": 66,
+  "frame_h": 60,
+  "origin": [
+   24,
+   50
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "attack": [
+    8,
+    9,
+    10
+   ]
+  }
+ },
+ "screamer": {
+  "size": [
+   910,
+   72
+  ],
+  "frames": 13,
+  "frame_w": 70,
+  "frame_h": 72,
+  "origin": [
+   32,
+   62
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "attack": [
+    8,
+    9,
+    9
+   ],
+   "scream": [
+    10,
+    11,
+    12
+   ]
+  }
+ },
+ "brute": {
+  "size": [
+   1792,
+   86
+  ],
+  "frames": 16,
+  "frame_w": 112,
+  "frame_h": 86,
+  "origin": [
+   44,
+   72
+  ],
+  "anims": {
+   "idle": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "attack": [
+    8,
+    9,
+    10
+   ],
+   "charge": [
+    11,
+    12,
+    13,
+    14
+   ],
+   "scream": [
+    15,
+    15,
+    15
+   ]
+  }
+ },
+ "pine_0_0": {
+  "size": [
+   56,
+   56
+  ],
+  "origin": [
+   28,
+   28
+  ],
+  "radius": 18
+ },
+ "pine_0_1": {
+  "size": [
+   56,
+   56
+  ],
+  "origin": [
+   28,
+   28
+  ],
+  "radius": 18
+ },
+ "pine_1_0": {
+  "size": [
+   68,
+   68
+  ],
+  "origin": [
+   34,
+   34
+  ],
+  "radius": 24
+ },
+ "pine_1_1": {
+  "size": [
+   68,
+   68
+  ],
+  "origin": [
+   34,
+   34
+  ],
+  "radius": 24
+ },
+ "pine_2_0": {
+  "size": [
+   80,
+   80
+  ],
+  "origin": [
+   40,
+   40
+  ],
+  "radius": 30
+ },
+ "pine_2_1": {
+  "size": [
+   80,
+   80
+  ],
+  "origin": [
+   40,
+   40
+  ],
+  "radius": 30
+ },
+ "pine_3_0": {
+  "size": [
+   92,
+   92
+  ],
+  "origin": [
+   46,
+   46
+  ],
+  "radius": 36
+ },
+ "pine_3_1": {
+  "size": [
+   92,
+   92
+  ],
+  "origin": [
+   46,
+   46
+  ],
+  "radius": 36
+ },
+ "bush_0": {
+  "size": [
+   40,
+   40
+  ],
+  "origin": [
+   20,
+   26.0
+  ]
+ },
+ "bush_1": {
+  "size": [
+   48,
+   48
+  ],
+  "origin": [
+   24,
+   32.400000000000006
+  ]
+ },
+ "crate": {
+  "size": [
+   40,
+   42
+  ],
+  "origin": [
+   20,
+   30
+  ]
+ },
+ "barrel_rust": {
+  "size": [
+   36,
+   38
+  ],
+  "origin": [
+   18,
+   26
+  ]
+ },
+ "barrel_blue": {
+  "size": [
+   36,
+   38
+  ],
+  "origin": [
+   18,
+   26
+  ]
+ },
+ "ammo_box": {
+  "size": [
+   28,
+   26
+  ],
+  "origin": [
+   14,
+   16
+  ]
+ },
+ "flare": {
+  "size": [
+   24,
+   26
+  ],
+  "origin": [
+   12,
+   16
+  ]
+ },
+ "campfire": {
+  "size": [
+   44,
+   40
+  ],
+  "origin": [
+   22,
+   26
+  ]
+ },
+ "flame": {
+  "size": [
+   80,
+   24
+  ],
+  "frames": 4,
+  "frame_w": 20,
+  "frame_h": 24,
+  "origin": [
+   10,
+   22
+  ]
+ },
+ "logpile": {
+  "size": [
+   64,
+   40
+  ],
+  "origin": [
+   30,
+   32
+  ]
+ },
+ "fuel_pump": {
+  "size": [
+   36,
+   52
+  ],
+  "origin": [
+   16,
+   42
+  ]
+ },
+ "car_wreck": {
+  "size": [
+   88,
+   56
+  ],
+  "origin": [
+   42,
+   42
+  ]
+ },
+ "safe": {
+  "size": [
+   40,
+   42
+  ],
+  "origin": [
+   20,
+   33.0
+  ]
+ },
+ "sandbags": {
+  "size": [
+   64,
+   36
+  ],
+  "origin": [
+   30,
+   26
+  ]
+ },
+ "tree_side_0_0": {
+  "size": [
+   72,
+   120
+  ],
+  "origin": [
+   36.0,
+   110
+  ]
+ },
+ "tree_side_0_1": {
+  "size": [
+   72,
+   120
+  ],
+  "origin": [
+   36.0,
+   110
+  ]
+ },
+ "tree_side_1_0": {
+  "size": [
+   84,
+   140
+  ],
+  "origin": [
+   42.0,
+   130
+  ]
+ },
+ "tree_side_1_1": {
+  "size": [
+   84,
+   140
+  ],
+  "origin": [
+   42.0,
+   130
+  ]
+ },
+ "tree_side_2_0": {
+  "size": [
+   92,
+   160
+  ],
+  "origin": [
+   46.0,
+   150
+  ]
+ },
+ "tree_side_2_1": {
+  "size": [
+   92,
+   160
+  ],
+  "origin": [
+   46.0,
+   150
+  ]
+ },
+ "tree_side_3_0": {
+  "size": [
+   100,
+   180
+  ],
+  "origin": [
+   50.0,
+   170
+  ]
+ },
+ "tree_side_3_1": {
+  "size": [
+   100,
+   180
+  ],
+  "origin": [
+   50.0,
+   170
+  ]
+ },
+ "birch_side_0": {
+  "size": [
+   76,
+   124
+  ],
+  "origin": [
+   38.0,
+   114.0
+  ]
+ },
+ "birch_side_1": {
+  "size": [
+   76,
+   124
+  ],
+  "origin": [
+   38.0,
+   114.0
+  ]
+ },
+ "casing": {
+  "size": [
+   3,
+   2
+  ]
+ },
+ "blood_0": {
+  "size": [
+   20,
+   20
+  ]
+ },
+ "blood_1": {
+  "size": [
+   20,
+   20
+  ]
+ },
+ "blood_2": {
+  "size": [
+   20,
+   20
+  ]
+ },
+ "blood_3": {
+  "size": [
+   20,
+   20
+  ]
+ },
+ "tuft_0": {
+  "size": [
+   7,
+   6
+  ]
+ },
+ "tuft_1": {
+  "size": [
+   7,
+   6
+  ]
+ },
+ "tuft_2": {
+  "size": [
+   7,
+   6
+  ]
+ },
+ "tuft_3": {
+  "size": [
+   7,
+   6
+  ]
+ },
+ "tuft_4": {
+  "size": [
+   7,
+   6
+  ]
+ },
+ "tuft_5": {
+  "size": [
+   7,
+   6
+  ]
+ },
+ "pebble_0": {
+  "size": [
+   4,
+   3
+  ]
+ },
+ "pebble_1": {
+  "size": [
+   4,
+   3
+  ]
+ },
+ "pebble_2": {
+  "size": [
+   4,
+   3
+  ]
+ },
+ "walls": {
+  "size": [
+   128,
+   128
+  ],
+  "tile": 16,
+  "materials": [
+   "concrete",
+   "brick",
+   "wood",
+   "metal",
+   "plaster",
+   "panel",
+   "lab",
+   "paint"
+  ],
+  "front_h": 12
+ },
+ "snowpine_side_0_0": {
+  "size": [
+   72,
+   120
+  ],
+  "origin": [
+   36.0,
+   110
+  ]
+ },
+ "snowpine_side_0_1": {
+  "size": [
+   72,
+   120
+  ],
+  "origin": [
+   36.0,
+   110
+  ]
+ },
+ "snowpine_side_1_0": {
+  "size": [
+   84,
+   140
+  ],
+  "origin": [
+   42.0,
+   130
+  ]
+ },
+ "snowpine_side_1_1": {
+  "size": [
+   84,
+   140
+  ],
+  "origin": [
+   42.0,
+   130
+  ]
+ },
+ "snowpine_side_2_0": {
+  "size": [
+   92,
+   160
+  ],
+  "origin": [
+   46.0,
+   150
+  ]
+ },
+ "snowpine_side_2_1": {
+  "size": [
+   92,
+   160
+  ],
+  "origin": [
+   46.0,
+   150
+  ]
+ },
+ "snowpine_side_3_0": {
+  "size": [
+   100,
+   180
+  ],
+  "origin": [
+   50.0,
+   170
+  ]
+ },
+ "snowpine_side_3_1": {
+  "size": [
+   100,
+   180
+  ],
+  "origin": [
+   50.0,
+   170
+  ]
+ },
+ "baretree_side_0": {
+  "size": [
+   140,
+   128
+  ],
+  "origin": [
+   70.0,
+   118.0
+  ]
+ },
+ "baretree_side_1": {
+  "size": [
+   140,
+   140
+  ],
+  "origin": [
+   70.0,
+   130.0
+  ]
+ },
+ "baretree_side_2": {
+  "size": [
+   140,
+   152
+  ],
+  "origin": [
+   70.0,
+   142.0
+  ]
+ },
+ "snowbush_0": {
+  "size": [
+   60,
+   46
+  ],
+  "origin": [
+   30.0,
+   34.0
+  ]
+ },
+ "snowbush_1": {
+  "size": [
+   68,
+   46
+  ],
+  "origin": [
+   34.0,
+   34.0
+  ]
+ },
+ "melee_knife": {
+  "size": [
+   32,
+   12
+  ],
+  "pivot": [
+   4,
+   6
+  ],
+  "hand_back": [
+   1,
+   1
+  ],
+  "hand_front": [
+   4,
+   0
+  ],
+  "muzzle": [
+   28,
+   5
+  ]
+ },
+ "melee_crowbar": {
+  "size": [
+   32,
+   12
+  ],
+  "pivot": [
+   4,
+   6
+  ],
+  "hand_back": [
+   1,
+   1
+  ],
+  "hand_front": [
+   4,
+   0
+  ],
+  "muzzle": [
+   28,
+   5
+  ]
+ },
+ "melee_hatchet": {
+  "size": [
+   32,
+   12
+  ],
+  "pivot": [
+   4,
+   6
+  ],
+  "hand_back": [
+   1,
+   1
+  ],
+  "hand_front": [
+   4,
+   0
+  ],
+  "muzzle": [
+   28,
+   5
+  ]
+ },
+ "melee_shovel": {
+  "size": [
+   32,
+   12
+  ],
+  "pivot": [
+   4,
+   6
+  ],
+  "hand_back": [
+   1,
+   1
+  ],
+  "hand_front": [
+   4,
+   0
+  ],
+  "muzzle": [
+   28,
+   5
+  ]
+ }
+}

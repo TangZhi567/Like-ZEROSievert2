@@ -1,0 +1,41 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/hd/snow.gdshader" id="1_gct3m"]
+[ext_resource type="Texture2D" path="res://levels/institute/preview/cover.res" id="2_6oali"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/ground_a.png" id="3_lox6r"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/ground_n.png" id="4_o8ge8"]
+[ext_resource type="Texture2D" path="res://levels/institute/preview/land.res" id="5_8vtxd"]
+[ext_resource type="Texture2D" path="res://levels/institute/preview/marks.res" id="6_2rxhk"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/mat_a.png" id="7_ing4b"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/mat_n.png" id="8_qw6y8"]
+[ext_resource type="Texture2D" path="res://assets/tex/noise.png" id="9_6b6a6"]
+[ext_resource type="Texture2D" path="res://levels/institute/preview/stuff.res" id="10_01ael"]
+[ext_resource type="Texture2D" path="res://levels/institute/preview/terrain.res" id="11_6h2cr"]
+[ext_resource type="Texture2D" path="res://levels/institute/preview/veg.res" id="12_5itxc"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_gct3m")
+shader_parameter/gnd_a = ExtResource("3_lox6r")
+shader_parameter/gnd_n = ExtResource("4_o8ge8")
+shader_parameter/mat_a = ExtResource("7_ing4b")
+shader_parameter/mat_n = ExtResource("8_qw6y8")
+shader_parameter/noise_tex = ExtResource("9_6b6a6")
+shader_parameter/terrain = ExtResource("11_6h2cr")
+shader_parameter/cover = ExtResource("2_6oali")
+shader_parameter/land = ExtResource("5_8vtxd")
+shader_parameter/stuff = ExtResource("10_01ael")
+shader_parameter/veg = ExtResource("12_5itxc")
+shader_parameter/map_m = Vector2(180, 140)
+shader_parameter/land_rim = 16.0
+shader_parameter/rad_zones = PackedVector4Array(45.5, 33.5, 7.375, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/rad_n = 1
+shader_parameter/marks = ExtResource("6_2rxhk")
+shader_parameter/trace_m = Vector2(40, 28)
+shader_parameter/trace_res = 64.0
+shader_parameter/press = 0.74
+shader_parameter/steps = 11
+shader_parameter/fresh = Vector3(0.8, 0.84, 0.885)
+shader_parameter/trodden = Vector3(0.5, 0.52, 0.56)
+shader_parameter/driven = Vector3(0.42, 0.365, 0.305)
+shader_parameter/sparkle = 1.0

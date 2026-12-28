@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/hd/treeshade.gdshader" id="1_mssup"]
+[ext_resource type="Texture2D" path="res://assets/tex/pine_a.png" id="2_omgyh"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_mssup")
+shader_parameter/soft = 0.0
+shader_parameter/push = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/push_go = PackedVector2Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/push_n = 0
+shader_parameter/leaf_a = ExtResource("2_omgyh")
+shader_parameter/back = 0.12

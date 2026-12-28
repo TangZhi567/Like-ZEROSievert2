@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/hd/wallmark.gdshader" id="1_lu3eo"]
+[ext_resource type="Texture2D" path="res://assets/tex/wallmarks.png" id="2_nb5u2"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/mat_a.png" id="3_60wqu"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/mat_n.png" id="4_p3xaf"]
+
+[resource]
+render_priority = -30
+shader = ExtResource("1_lu3eo")
+shader_parameter/marks = ExtResource("2_nb5u2")
+shader_parameter/mat_a = ExtResource("3_60wqu")
+shader_parameter/mat_n = ExtResource("4_p3xaf")

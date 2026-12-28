@@ -1,0 +1,34 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/hd/ground.gdshader" id="1_hdmcs"]
+[ext_resource type="Texture2D" path="res://levels/camp/preview/cover.res" id="2_sysa8"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/ground_a.png" id="3_hceto"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/ground_n.png" id="4_yef35"]
+[ext_resource type="Texture2D" path="res://levels/camp/preview/land.res" id="5_1iggk"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/mat_a.png" id="6_xfr0q"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/mat_n.png" id="7_gdxg3"]
+[ext_resource type="Texture2D" path="res://assets/tex/noise.png" id="8_uc5aw"]
+[ext_resource type="Texture2D" path="res://levels/camp/preview/stuff.res" id="9_ulp6r"]
+[ext_resource type="Texture2D" path="res://levels/camp/preview/terrain.res" id="10_4rtk5"]
+[ext_resource type="Texture2D" path="res://levels/camp/preview/veg.res" id="11_a2p8u"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_hdmcs")
+shader_parameter/gnd_a = ExtResource("3_hceto")
+shader_parameter/gnd_n = ExtResource("4_yef35")
+shader_parameter/mat_a = ExtResource("6_xfr0q")
+shader_parameter/mat_n = ExtResource("7_gdxg3")
+shader_parameter/noise_tex = ExtResource("8_uc5aw")
+shader_parameter/terrain = ExtResource("10_4rtk5")
+shader_parameter/cover = ExtResource("2_sysa8")
+shader_parameter/land = ExtResource("5_1iggk")
+shader_parameter/stuff = ExtResource("9_ulp6r")
+shader_parameter/veg = ExtResource("11_a2p8u")
+shader_parameter/map_m = Vector2(48, 34)
+shader_parameter/land_rim = 16.0
+shader_parameter/rad_zones = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/rad_n = 0
+shader_parameter/turf_dark = Vector3(0.8, 0.88, 0.86)
+shader_parameter/turf_light = Vector3(1.16, 1.08, 0.9)
+shader_parameter/litter = Vector3(1, 1, 1)

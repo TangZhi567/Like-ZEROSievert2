@@ -1,0 +1,25 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/hd/prop.gdshader" id="1_1fplb"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/mat_a.png" id="2_3s8wq"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/tex/mat_n.png" id="3_rt5w0"]
+[ext_resource type="Texture2D" path="res://assets/tex/noise.png" id="4_xlprp"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_1fplb")
+shader_parameter/mat_a = ExtResource("2_3s8wq")
+shader_parameter/mat_n = ExtResource("3_rt5w0")
+shader_parameter/noise_tex = ExtResource("4_xlprp")
+shader_parameter/outdoors = 0.3
+shader_parameter/moss = 0.0
+shader_parameter/snow = 0.0
+shader_parameter/thaw = 0.0
+shader_parameter/cut_on = 0.0
+shader_parameter/hole_on = 0.0
+shader_parameter/wear = 0.0
+shader_parameter/grime = 1.0
+shader_parameter/own = 0.0
+shader_parameter/fill = 0.0
+shader_parameter/rim = Vector3(0, 0, 0)
+shader_parameter/old = 0.7899999999999999

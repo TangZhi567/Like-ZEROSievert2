@@ -1,0 +1,26 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/hd/leaf.gdshader" id="1_001kb"]
+[ext_resource type="Texture2D" path="res://assets/tex/pine_a.png" id="2_binea"]
+[ext_resource type="Texture2D" path="res://assets/tex/pine_n.png" id="3_b43vx"]
+[ext_resource type="Texture2D" path="res://assets/tex/noise.png" id="4_jwosb"]
+
+[resource]
+render_priority = -40
+shader = ExtResource("1_001kb")
+shader_parameter/soft = 0.0
+shader_parameter/push = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/push_go = PackedVector2Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/push_n = 0
+shader_parameter/leaf_a = ExtResource("2_binea")
+shader_parameter/leaf_n = ExtResource("3_b43vx")
+shader_parameter/noise_tex = ExtResource("4_jwosb")
+shader_parameter/snow = 1.0
+shader_parameter/hole_on = 1.0
+shader_parameter/wide = 2.9
+shader_parameter/front = 0.7
+shader_parameter/sharp = -0.25
+shader_parameter/edge = 0.5
+shader_parameter/glow = 0.5
+shader_parameter/sick = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/sick_n = 0

@@ -1,0 +1,11 @@
+/.godot/
+/.claude/
+/build/
+/test_shots/
+/demo/
+/art_refs/
+__pycache__/
+*.pyc
+*.tmp
+export_credentials.cfg
+.env
