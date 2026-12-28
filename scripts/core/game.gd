@@ -165,7 +165,7 @@ func _load_video() -> void:
 ## scale: resolution of the 3D picture (the interface is always sharp); sun, lamp: softness of shadows; *_map: their size.
 const QUALITY: Array[Dictionary] = [
 	{"name": "低", "scale": 0.5, "msaa": Viewport.MSAA_DISABLED, "sun": 0, "lamp": 0, "sun_map": 2048, "lamp_map": 1024},
-	{"name": "中", "scale": 0.77, "msaa": Viewport.MSAA_2X, "sun": 2, "lamp": 1, "sun_map": 2048, "lamp_map": 2048},
+	{"name": "中", "scale": 0.77, "msaa": Viewport.MSAA_DISABLED, "sun": 2, "lamp": 1, "sun_map": 2048, "lamp_map": 2048},
 	{"name": "高", "scale": 1.0, "msaa": Viewport.MSAA_4X, "sun": 4, "lamp": 2, "sun_map": 4096, "lamp_map": 4096},
 ]
 signal quality_changed
@@ -178,7 +178,9 @@ var fine_shadows := false
 func _apply_sampling() -> void:
 	var preset := QUALITY[quality]
 	var smooth := quality == 2 and not fine_shadows
-	get_tree().root.msaa_3d = Viewport.MSAA_2X if smooth else preset.msaa
+	# MSAA 2X breaks the normal/roughness buffer sampled by shaders/hd/post.gdshader
+	# (black dashed bars across dark surfaces), so smooth mode relies on FXAA only.
+	get_tree().root.msaa_3d = Viewport.MSAA_DISABLED if smooth else preset.msaa
 	RenderingServer.directional_soft_shadow_filter_set_quality(2 if smooth else preset.sun)
 
 

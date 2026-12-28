@@ -45,63 +45,63 @@ func _weapons() -> void:
 	_add("pm9", {"name": "PM-9 手枪", "type": "weapon", "w": 2, "h": 1, "weight": 0.8, "price": 4200,
 		"caliber": "9x18", "mag": 8, "interval": 0.16, "damage": 22, "pellets": 1, "spread": 2.2, "bloom": 2.4,
 		"bloom_max": 9.0, "bloom_decay": 14.0, "kick": 1.5, "recoil": 0.12, "speed": 620.0, "range": 360.0,
-		"modes": ["semi"], "reload": 1.4, "ads": 0.55, "snd": "shot_pistol", "sprite": "gun_pm9", "pen": 1,
+		"modes": ["semi"], "ricochet": 0.32, "reload": 1.4, "ads": 0.55, "snd": "shot_pistol", "fx": "pistol", "sprite": "gun_pm9", "pen": 1,
 		"desc": "老式军用手枪，可靠但威力有限。"})
 	_add("vsk", {"name": "VSK 冲锋枪", "type": "weapon", "w": 3, "h": 2, "weight": 2.6, "price": 14800,
 		"caliber": "9x19", "mag": 30, "interval": 0.075, "damage": 20, "pellets": 1, "spread": 2.8, "bloom": 1.0,
 		"bloom_max": 10.0, "bloom_decay": 12.0, "kick": 1.2, "recoil": 0.07, "speed": 680.0, "range": 400.0,
-		"modes": ["auto", "semi"], "reload": 2.0, "ads": 0.6, "snd": "shot_smg", "sprite": "gun_vsk", "pen": 1,
+		"modes": ["auto", "semi"], "ricochet": 0.24, "reload": 2.0, "ads": 0.6, "snd": "shot_smg", "fx": "smg", "sprite": "gun_vsk", "pen": 1,
 		"desc": "射速很高的折叠托冲锋枪，适合近距离。"})
 	_add("kr7", {"name": "KR-7 突击步枪", "type": "weapon", "w": 4, "h": 2, "weight": 3.6, "price": 32000,
 		"caliber": "762x39", "mag": 30, "interval": 0.1, "damage": 34, "pellets": 1, "spread": 1.6, "bloom": 1.5,
 		"bloom_max": 9.0, "bloom_decay": 10.0, "kick": 2.4, "recoil": 0.1, "speed": 860.0, "range": 560.0,
-		"modes": ["auto", "semi"], "reload": 2.4, "ads": 0.45, "snd": "shot_rifle", "sprite": "gun_kr7", "pen": 2,
+		"modes": ["auto", "semi"], "ricochet": 0.18, "reload": 2.4, "ads": 0.45, "snd": "shot_rifle", "fx": "rifle", "sprite": "gun_kr7", "pen": 2,
 		"desc": "皮实的木托突击步枪，荒野里最常见的武器。"})
 	_add("toz12", {"name": "TK-12 霰弹枪", "type": "weapon", "w": 4, "h": 1, "weight": 3.2, "price": 16500,
 		"caliber": "12ga", "mag": 5, "interval": 0.7, "damage": 14, "pellets": 8, "spread": 7.0, "bloom": 3.0,
 		"bloom_max": 10.0, "bloom_decay": 8.0, "kick": 5.0, "recoil": 0.28, "speed": 560.0, "range": 260.0,
-		"modes": ["semi"], "reload": 0.55, "reload_single": true, "ads": 0.75, "snd": "shot_shotgun",
+		"modes": ["semi"], "ricochet": 0.06, "reload": 0.55, "reload_single": true, "ads": 0.75, "snd": "shot_shotgun", "fx": "shotgun",
 		"sprite": "gun_toz12", "pen": 1, "desc": "泵动霰弹枪，逐发装填。近距离一击致命。"})
 	_add("mr3", {"name": "MR-3 栓动步枪", "type": "weapon", "w": 5, "h": 1, "weight": 4.4, "price": 41000,
 		"caliber": "762x54", "mag": 5, "interval": 1.1, "damage": 88, "pellets": 1, "spread": 0.6, "bloom": 4.0,
 		"bloom_max": 8.0, "bloom_decay": 6.0, "kick": 6.0, "recoil": 0.3, "speed": 1200.0, "range": 900.0,
-		"modes": ["semi"], "reload": 3.0, "ads": 0.2, "snd": "shot_sniper", "sprite": "gun_mr3", "pen": 3,
+		"modes": ["semi"], "ricochet": 0.10, "reload": 3.0, "ads": 0.2, "snd": "shot_sniper", "fx": "sniper", "sprite": "gun_mr3", "pen": 3,
 		"scope": true, "desc": "带瞄准镜的栓动步枪。开镜后视野更远。"})
 	# second batch. noise / flash: the gun's own (an integral suppressor); ai_burst: how long enemies hold the trigger
 	_add("bk41", {"name": "BK-41 冲锋枪", "type": "weapon", "w": 3, "h": 2, "weight": 3.4, "price": 8600,
 		"caliber": "9x18", "mag": 35, "interval": 0.105, "damage": 19, "pellets": 1, "spread": 3.4, "bloom": 1.1,
 		"bloom_max": 10.0, "bloom_decay": 11.0, "kick": 1.4, "recoil": 0.07, "speed": 600.0, "range": 340.0,
-		"modes": ["auto"], "reload": 2.3, "ads": 0.62, "snd": "shot_smg", "sprite": "gun_bk41", "pen": 1,
+		"modes": ["auto"], "ricochet": 0.26, "reload": 2.3, "ads": 0.62, "snd": "shot_smg", "fx": "smg", "sprite": "gun_bk41", "pen": 1,
 		"desc": "老仓库里翻出来的木托冲锋枪。便宜、能压制，和 PM-9 用同一种子弹。"})
 	_add("rv44", {"name": "RV-44 重型左轮", "type": "weapon", "w": 2, "h": 1, "weight": 1.4, "price": 19500,
 		"caliber": "11mm", "mag": 6, "interval": 0.36, "damage": 58, "pellets": 1, "spread": 1.5, "bloom": 5.0,
 		"bloom_max": 12.0, "bloom_decay": 12.0, "kick": 4.4, "recoil": 0.3, "speed": 780.0, "range": 430.0,
-		"modes": ["semi"], "reload": 0.5, "reload_single": true, "ads": 0.5, "snd": "shot_revolver", "sprite": "gun_rv44",
+		"modes": ["semi"], "ricochet": 0.40, "reload": 0.5, "reload_single": true, "ads": 0.5, "snd": "shot_revolver", "fx": "revolver", "sprite": "gun_rv44",
 		"pen": 2, "no_casing": true, "desc": "六发大口径。两枪放倒一个人，但装弹得一颗一颗来。"})
 	_add("db12", {"name": "DB-12 短管双筒", "type": "weapon", "w": 3, "h": 1, "weight": 2.1, "price": 7800,
 		"caliber": "12ga", "mag": 2, "interval": 0.2, "damage": 13, "pellets": 10, "spread": 10.5, "bloom": 3.0,
 		"bloom_max": 8.0, "bloom_decay": 9.0, "kick": 6.5, "recoil": 0.34, "speed": 540.0, "range": 200.0,
-		"modes": ["semi"], "reload": 1.8, "ads": 0.85, "snd": "shot_shotgun", "sprite": "gun_db12", "pen": 1,
+		"modes": ["semi"], "ricochet": 0.06, "reload": 1.8, "ads": 0.85, "snd": "shot_shotgun", "fx": "shotgun", "sprite": "gun_db12", "pen": 1,
 		"no_casing": true, "desc": "锯短的双管猎枪。两发连着打，屋子里没有比它更凶的东西。"})
 	_add("kr5", {"name": "KR-5 卡宾枪", "type": "weapon", "w": 3, "h": 2, "weight": 3.0, "price": 44000,
 		"caliber": "545x39", "mag": 30, "interval": 0.082, "damage": 28, "pellets": 1, "spread": 1.5, "bloom": 0.95,
 		"bloom_max": 7.5, "bloom_decay": 12.0, "kick": 1.6, "recoil": 0.065, "speed": 940.0, "range": 520.0,
-		"modes": ["auto", "semi"], "reload": 2.1, "ads": 0.45, "snd": "shot_carbine", "sprite": "gun_kr5", "pen": 2,
+		"modes": ["auto", "semi"], "ricochet": 0.20, "reload": 2.1, "ads": 0.45, "snd": "shot_carbine", "fx": "rifle", "sprite": "gun_kr5", "pen": 2,
 		"desc": "白塔守备队的制式卡宾枪。小口径、后坐轻，连射也压得住。"})
 	_add("dr10", {"name": "DR-10 精确步枪", "type": "weapon", "w": 5, "h": 1, "weight": 4.3, "price": 69000,
 		"caliber": "762x54", "mag": 10, "interval": 0.24, "damage": 60, "pellets": 1, "spread": 0.8, "bloom": 3.4,
 		"bloom_max": 9.0, "bloom_decay": 9.0, "kick": 4.4, "recoil": 0.2, "speed": 1120.0, "range": 840.0,
-		"modes": ["semi"], "reload": 2.7, "ads": 0.3, "snd": "shot_dmr", "sprite": "gun_dr10", "pen": 3,
+		"modes": ["semi"], "ricochet": 0.12, "reload": 2.7, "ads": 0.3, "snd": "shot_dmr", "fx": "sniper", "sprite": "gun_dr10", "pen": 3,
 		"desc": "半自动精确步枪。装上瞄具，远处的人还没听见枪声就倒了。"})
 	_add("vk9", {"name": "VK-9 微声步枪", "type": "weapon", "w": 4, "h": 2, "weight": 2.9, "price": 78000,
 		"caliber": "9x39", "mag": 20, "interval": 0.11, "damage": 44, "pellets": 1, "spread": 1.7, "bloom": 1.4,
 		"bloom_max": 8.0, "bloom_decay": 11.0, "kick": 1.8, "recoil": 0.08, "speed": 580.0, "range": 420.0,
-		"modes": ["auto", "semi"], "reload": 2.4, "ads": 0.5, "snd": "shot_sub", "sprite": "gun_vk9", "pen": 3,
+		"modes": ["auto", "semi"], "ricochet": 0.20, "reload": 2.4, "ads": 0.5, "snd": "shot_sub", "fx": "smg", "sprite": "gun_vk9", "pen": 3,
 		"noise": 0.32, "flash": 0.1, "desc": "枪管整个藏在消音器里的无托步枪，打的是重型亚音速弹。几乎没有枪声。"})
 	_add("rl75", {"name": "RL-75 轻机枪", "type": "weapon", "w": 5, "h": 2, "weight": 6.8, "price": 86000,
 		"caliber": "762x39", "mag": 75, "interval": 0.092, "damage": 35, "pellets": 1, "spread": 2.2, "bloom": 0.85,
 		"bloom_max": 9.0, "bloom_decay": 9.0, "kick": 2.1, "recoil": 0.085, "speed": 860.0, "range": 600.0,
-		"modes": ["auto"], "reload": 4.6, "ads": 0.5, "snd": "shot_lmg", "sprite": "gun_rl75", "pen": 2,
+		"modes": ["auto"], "ricochet": 0.14, "reload": 4.6, "ads": 0.5, "snd": "shot_lmg", "fx": "lmg", "sprite": "gun_rl75", "pen": 2,
 		"ai_burst": [6, 14], "desc": "75 发弹鼓。沉，换弹慢，但没人敢在它响的时候抬头。"})
 
 
@@ -112,8 +112,8 @@ func _weapons() -> void:
 func _melee_weapons() -> void:
 	_add("knife", {"name": "野外直刀", "type": "weapon", "w": 2, "h": 1, "weight": 0.7, "price": 2600,
 		"mag": 0, "interval": 0.42, "damage": 42, "pellets": 1, "range": 28.0,
-		"melee": true, "melee_damage": 42.0, "melee_reach": 28.0, "melee_cd": 0.42,
-		"melee_stamina": 10.0, "melee_noise": 42.0, "melee_pen": 1, "melee_knock": 110.0,
+		"melee": true, "melee_damage": 42.0, "melee_reach": 34.0, "melee_cd": 0.42,
+		"melee_stamina": 10.0, "melee_noise": 42.0, "melee_pen": 1, "melee_knock": 110.0, "melee_arc": 1.35,
 		"melee_wear": 1.0, "melee_takedown": true, "door_damage": 7.0,
 		"sprite": "melee_knife", "desc": "短而快的直刀。背后接近时可以无声放倒普通人，弹药耗尽时也能保命。"})
 	_add("crowbar", {"name": "撬棍", "type": "weapon", "w": 3, "h": 1, "weight": 2.4, "price": 1800,
