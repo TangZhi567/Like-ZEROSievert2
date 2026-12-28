@@ -17,6 +17,8 @@ const FILL := 0.4                  # light of their own (prop shader), so that p
 var vel := Vector2.ZERO            # m/s on the map (x, z)
 var face := 0.0                    # where it aims or looks (yaw, 0 = +z)
 var stance := RELAX
+var aim_k := 0.0                   # 0 hip / ready, 1 shouldered iron-sight aim
+var aim_pitch := 0.0               # radians: + raises muzzle to an eave, - lowers it at the feet
 var crouch := 0.0
 var ride_kind := ""
 var ride_phase := 0.0
@@ -30,7 +32,12 @@ var reload_kind := 0               # 0 magazine, 1 shell by shell, 2 clearing a 
 var pump := 0.0                    # 1..0 after a shot
 var use := -1.0                    # 0..1 bandaging, eating
 var use_item := ""
-var strike := -1.0                 # 0..1 knife
+var strike := -1.0                 # 0..1 melee swing
+var strike_kind := ""              # gun: butt, empty hand: punch, tool: held_melee
+var strike_charged := false        # swing starts from the held wind-up (no second pull-back)
+var strike_left := false           # bare-hand swing uses the left fist
+var charge := 0.0                  # 0..1 charge held on a melee wind-up
+var charge_left := false           # bare-hand wind-up is for the left fist
 var throwing := -1.0
 var react_t := 0.0                 # 3D recoil after a close-range hit
 var react_dir := Vector2.RIGHT
@@ -174,8 +181,13 @@ func feed(a: Actor) -> void:
 	react_style = a.melee_react_style
 	vel = a.velocity / 16.0
 	face = atan2(a.aim_dir.x, a.aim_dir.y)
+	aim_pitch = 0.0
 	kick = a.gun_kick
 	kick_up = a.rot_kick
+	charge = 0.0
+	charge_left = false
+	strike_charged = false
+	strike_left = false
 	if a is Mutant:
 		_feed_mutant(a)
 		return
@@ -225,14 +237,34 @@ func feed(a: Actor) -> void:
 	if a is Player:
 		var p: Player = a
 		var now := Game.ms() / 1000.0
+		# Firearms tilt with the picked surface: muzzle up at the roof lip, down at the
+		# ground by the feet; the body faces the actual impact spot, not the gun plane.
+		if g != null:
+			aim_pitch = clampf(p.aim_pitch, -1.2, 1.2)
+			if p.aim_visual_dir.length_squared() > 0.01:
+				face = atan2(p.aim_visual_dir.x, p.aim_visual_dir.y)
 		stance = SPRINT if p.sprinting and sp > 4.8 else (AIM if p.aiming else READY)
 		if p.raid and p.raid.is_hub():
-			stance = SPRINT if p.sprinting and sp > 4.8 else RELAX
+			# In camp a held firearm stays at hip-ready (never meters away in the
+			# relaxed empty-hand pose), so right-click can raise it into iron sights.
+			if p.sprinting and sp > 4.8:
+				stance = SPRINT
+			elif g != null:
+				stance = AIM if p.aiming else READY
+			else:
+				stance = RELAX
+		strike_kind = "butt" if g != null else ("tool" if held_melee != "" else "punch")
+		charge = p.melee_charge_k if p.melee_charging else 0.0
+		charge_left = p.melee_charge_left if p.melee_charging else false
+		strike_charged = p.melee_swing_charged
+		strike_left = p.melee_swing_left
 		if Input.is_action_pressed("walk") and not AutoTest.active:
 			crouch = 0.75
 		use = clampf(1.0 - p.use_timer / maxf(p.use_total, 0.01), 0.0, 1.0) if p.use_timer > 0.0 else -1.0
 		use_item = p.use_item
-		var melee_total := float(p.weapon.def.get("melee_cd", 0.55)) if p.weapon and p.weapon.def.get("melee", false) else 0.55
+		# Use the same cooldown the melee actually started with (fist 0.70s,
+		# elbow 0.62s, butt 0.66s, tool from its def) so the swing animation starts at once.
+		var melee_total := float(p._active_melee_stats().get("melee_cd", 0.55))
 		strike = 1.0 - (p.melee_cd - now) / melee_total if p.melee_cd > now else -1.0
 		throwing = 1.0 - (p.throw_cd - now) / 0.9 if p.throw_cd > now else -1.0
 	elif a is Raider:
@@ -293,6 +325,32 @@ func _bone(bone: int, bs: Basis, at: Vector3) -> void:
 
 static func _seg(dir: Vector3, n: Vector3) -> Basis:
 	return Basis(n, -dir, n.cross(-dir))
+
+
+## Charge wind-up fist offset from the shoulder (side: +1 left, -1 right).
+## The hand stays near the front of the chest while the elbow bends back, then
+## arcs out and back to the held position beside the shoulder. The final point
+## matches the charged swing's starting wind so release has no snap.
+static func _charge_hand_offset(side: float, u: float) -> Vector3:
+	var p0 := Vector3(side * 0.06, -0.50, 0.03)
+	var p1 := Vector3(side * 0.09, -0.22, 0.14)
+	var p2 := Vector3(side * 0.15, -0.03, 0.08)
+	var p3 := Vector3(side * 0.21, 0.05, -0.06)
+	var p4 := Vector3(side * 0.11, 0.08, -0.17)
+	if u <= 0.35:
+		return p0.lerp(p1, smoothstep(0.0, 0.35, u))
+	if u <= 0.60:
+		return p1.lerp(p2, smoothstep(0.35, 0.60, u))
+	if u <= 0.82:
+		return p2.lerp(p3, smoothstep(0.60, 0.82, u))
+	return p3.lerp(p4, smoothstep(0.82, 1.0, u))
+
+
+## Pole blended from the relaxed arm to the charged one so the elbow/upper-arm
+## roll never jumps and stays well off the shoulder-to-hand axis.
+static func _charge_pole(side: float, u: float) -> Vector3:
+	return Vector3(side * 0.30, -0.10, -1.0).lerp(
+		Vector3(side * 0.55, -0.25, -0.65), smoothstep(0.0, 1.0, u))
 
 
 ## Two bones from s toward h; the joint leans to pole. Returns where the end really is.
@@ -430,6 +488,10 @@ static func _lean_basis(l: Vector2) -> Basis:       # l: how far to lean toward 
 func _person(dt: float) -> void:
 	var armed := g != null or held_melee != ""
 	var long := g != null and g.style == "long"
+	# Smooth raise/lower between hip-ready and iron sights; any butt strike
+	# drops the sight picture so the stock swings freely.
+	var want_aim := 1.0 if stance == AIM and g != null and reload < 0.0 and not (strike >= 0.0 and strike_kind == "butt") else 0.0
+	aim_k = lerpf(aim_k, want_aim, _k(14.0, dt))
 	_turn_legs(dt, -0.45 if long and stance != RELAX else -0.12)
 	var ly := wrapf(leg_yaw - yaw, -PI, PI)
 	var cr := crouch
@@ -481,9 +543,10 @@ func _person(dt: float) -> void:
 		for i in 2:
 			ga[i] += Vector3.UP * 0.6
 	var twist := swing * 0.16 * (1.0 if stance in [RELAX, SPRINT] or not armed else 0.35)
-	if armed and stance == AIM:
-		cyaw = -0.42 if long else -0.12
-		cpitch += 0.07
+	if armed and g != null and stance in [READY, AIM] and reload < 0.0:
+		var ak := smoothstep(0.0, 1.0, clampf(aim_k, 0.0, 1.0))
+		cyaw = lerpf(-0.3 if long else -0.1, -0.42 if long else -0.12, ak)
+		cpitch += 0.07 * ak
 	elif armed and stance == READY:
 		cyaw = -0.3 if long else -0.1
 	elif stance == SPRINT:
@@ -492,8 +555,29 @@ func _person(dt: float) -> void:
 	if reload >= 0.0 or use >= 0.0:
 		cyaw *= 0.4
 		cpitch += 0.06
+	if armed and g != null and stance in [READY, AIM] and reload < 0.0 and use < 0.0 and strike < 0.0:
+		cpitch -= aim_pitch * 0.30       # lean back for a high shot, bend into a low one
 	if strike >= 0.0:
-		cyaw += sin(clampf(strike * 1.6, 0.0, 1.0) * PI) * -0.75 + 0.2
+		var ss := clampf(strike, 0.0, 1.0)
+		if strike_charged and strike_kind == "punch":
+			# A charged punch starts from the already-held wind-up: keep the torso
+			# aligned with the charge pose and swing straight forward.
+			ss = 0.20 + 0.80 * ss
+		var sk := sin(clampf(ss * 1.6, 0.0, 1.0) * PI)
+		var yaw_dir := -1.0 if (strike_kind == "punch" and strike_left) else 1.0
+		cyaw += (sk * -0.75 + 0.2) * yaw_dir
+		if strike_kind in ["punch", "elbow", "butt"]:
+			cpitch += sk * 0.16
+	elif charge > 0.0:
+		var ck := smoothstep(0.0, 1.0, clampf(charge, 0.0, 1.0))
+		# Match the pose the strike begins from, so releasing the held charge has
+		# no torso snap or second wind-up.
+		var cs := 0.20 if strike_kind == "punch" else 0.0
+		var csk := sin(clampf(cs * 1.6, 0.0, 1.0) * PI)
+		var cyaw_dir := -1.0 if (strike_kind == "punch" and charge_left) else 1.0
+		cyaw += ck * (csk * -0.75 + 0.2) * cyaw_dir
+		if strike_kind in ["punch", "elbow"]:
+			cpitch += ck * csk * 0.16
 	if throwing >= 0.0:
 		cyaw += lerpf(0.5, -0.6, smoothstep(0.15, 0.4, throwing)) * (1.0 - smoothstep(0.55, 0.95, throwing))
 	cyaw += twist
@@ -517,12 +601,16 @@ func _person(dt: float) -> void:
 	var hroll := 0.0
 	var hpitch := 0.02
 	var hyaw := 0.0
-	if armed and long and stance == AIM and reload < 0.0:
-		hroll = 0.16
-		hpitch = 0.12
+	if armed and g != null and reload < 0.0 and aim_k > 0.01:
+		var ak := smoothstep(0.0, 1.0, clampf(aim_k, 0.0, 1.0))
+		if long:
+			hroll = 0.16 * ak
+		hpitch = lerpf(hpitch, 0.12 if long else 0.09, ak)
 	if reload >= 0.0 or use >= 0.0:
 		hpitch = 0.34
 		hyaw = 0.2
+	elif armed and g != null and stance in [READY, AIM] and strike < 0.0:
+		hpitch -= aim_pitch * 0.45
 	if stance == RELAX:
 		hyaw += sin(t * 0.43) * 0.22 * (1.0 - w) + sin(t * 0.91 + 2.0) * 0.1 * (1.0 - w)
 		if ride_kind == "bike":
@@ -554,16 +642,26 @@ func _legs(ga: Array, lb: Basis, hb: Basis, pp: Vector3, _dt: float) -> void:
 		_limb(P.THIGH_L if i == 0 else P.THIGH_R, hip, at, d.th, d.shin, lb * Vector3(0.16 * s, 0.0, 1.0), -1.0, fb)
 
 
+static func _mix_pose(a: Array, b: Array, k: float) -> Array:
+	return [
+		(a[0] as Vector3).lerp(b[0] as Vector3, k),
+		lerpf(float(a[1]), float(b[1]), k),
+		lerpf(float(a[2]), float(b[2]), k),
+		lerpf(float(a[3]), float(b[3]), k),
+	]
+
+
 ## [position against the chest, yaw, up, roll]
 func _gun_pose() -> Array:
+	var ak := smoothstep(0.0, 1.0, clampf(aim_k, 0.0, 1.0))
 	if g.style == "pistol":
 		if reload >= 0.0:
 			return [Vector3(-0.06, 0.02, 0.29), 0.35, 0.4, 0.35]
 		match stance:
-			AIM:
-				return [Vector3(-0.01, 0.13, 0.5), 0.0, 0.0, 0.0]
-			READY:
-				return [Vector3(-0.07, 0.0, 0.37), 0.02, -0.06, 0.0]
+			READY, AIM:
+				# Two-handed hip hold raises straight out to a two-handed iron-sight hold.
+				return _mix_pose([Vector3(-0.07, 0.0, 0.37), 0.02, -0.06, 0.0],
+					[Vector3(-0.01, 0.15, 0.48), 0.0, 0.0, 0.0], ak)
 			SPRINT:
 				return [Vector3(-0.25, -0.2, 0.2), 0.1, -0.35, 0.0]
 		return [Vector3(-0.12, -0.2, 0.24), 0.3, -0.95, 0.0]
@@ -571,20 +669,19 @@ func _gun_pose() -> Array:
 		if reload >= 0.0:
 			return [Vector3(-0.08, -0.06, 0.28), 0.3, -0.55, 0.1]
 		match stance:
-			AIM:
-				return [Vector3(-0.07, 0.1, 0.36), 0.0, 0.0, 0.0]
-			READY:
-				return [Vector3(-0.13, -0.08, 0.27), 0.04, -0.02, 0.0]
+			READY, AIM:
+				return _mix_pose([Vector3(-0.13, -0.08, 0.27), 0.04, -0.02, 0.0],
+					[Vector3(-0.06, 0.12, 0.35), 0.0, 0.0, 0.0], ak)
 			SPRINT:
 				return [Vector3(-0.16, -0.06, 0.2), 0.7, 0.6, 0.0]
 		return [Vector3(-0.12, -0.16, 0.22), 0.6, -0.6, 0.0]
 	if reload >= 0.0:
 		return [Vector3(-0.13, -0.03, 0.22), 0.3, 0.28, 0.42]
 	match stance:
-		AIM:
-			return [Vector3(-0.085, 0.105, 0.27 + minf(0.0, g.butt + 0.31)), 0.0, 0.0, 0.0]
-		READY:
-			return [Vector3(-0.15, -0.055, 0.2), 0.05, -0.04, 0.0]
+		READY, AIM:
+			# Hip hold at waist level -> rifle shoulder/cheek weld with the sights lined up.
+			return _mix_pose([Vector3(-0.15, -0.055, 0.2), 0.05, -0.04, 0.0],
+				[Vector3(-0.085, 0.135, 0.25 + minf(0.0, g.butt + 0.31)), 0.0, 0.0, 0.0], ak)
 		SPRINT:
 			return [Vector3(-0.17, -0.12, 0.2), 0.95, 0.52, -0.1]
 	return [Vector3(-0.13, -0.12, 0.2), 0.72, -0.5, 0.12]
@@ -596,7 +693,50 @@ func _gun(dt: float, pc: Vector3, lv: Vector2, w: float) -> void:
 	var ya: float = q[1]
 	var up: float = q[2]
 	var ro_: float = q[3]
-	if use >= 0.0 or strike >= 0.0 or throwing >= 0.0:
+	if g != null and stance in [READY, AIM] and reload < 0.0 and use < 0.0 and throwing < 0.0 and strike < 0.0:
+		# The whole weapon (and both IK arms holding it) pitches to the surface the
+		# cursor is on; positive up raises the muzzle, negative drops it toward the feet.
+		up += aim_pitch
+		pos.y += clampf(aim_pitch, -1.0, 1.0) * 0.045
+	if strike >= 0.0 and strike_kind == "butt":
+		# Firearm butt strike: wind the weapon back with both hands, swing the
+		# stock end forward in a short arc across the body, then recover.
+		var s := clampf(strike, 0.0, 1.0)
+		var rest_p := pos
+		var rest_ya := ya
+		var rest_up := up
+		var rest_ro := ro_
+		var wpos := Vector3(-0.22, 0.16, 0.1)
+		var hpos := Vector3(-0.02, 0.03, 0.56)
+		var fpos := Vector3(0.04, -0.04, 0.44)
+		var wya := -0.55
+		var hya := 2.65
+		var fya := 2.9
+		if s < 0.18:
+			var u := smoothstep(0.0, 0.18, s)
+			pos = rest_p.lerp(wpos, u)
+			ya = lerpf(rest_ya, wya, u)
+			up = lerpf(rest_up, -0.35, u)
+			ro_ = lerpf(rest_ro, 0.3, u)
+		elif s < 0.46:
+			var u := smoothstep(0.18, 0.46, s)
+			pos = wpos.lerp(hpos, u)
+			ya = lerpf(wya, hya, u)
+			up = lerpf(-0.35, 0.08, u)
+			ro_ = lerpf(0.3, -0.2, u)
+		elif s < 0.64:
+			var u := smoothstep(0.46, 0.64, s)
+			pos = hpos.lerp(fpos, u)
+			ya = lerpf(hya, fya, u)
+			up = lerpf(0.08, 0.12, u)
+			ro_ = lerpf(-0.2, -0.28, u)
+		else:
+			var u := smoothstep(0.64, 1.0, s)
+			pos = fpos.lerp(rest_p, u)
+			ya = lerpf(fya, rest_ya, u)
+			up = lerpf(0.12, rest_up, u)
+			ro_ = lerpf(-0.28, rest_ro, u)
+	elif strike >= 0.0 or use >= 0.0 or throwing >= 0.0:
 		pos = Vector3(-0.2, -0.16, 0.14)
 		ya = 0.25
 		up = -0.7 if g.style != "pistol" else -1.0
@@ -606,10 +746,11 @@ func _gun(dt: float, pc: Vector3, lv: Vector2, w: float) -> void:
 		up += sin(pump * PI) * 0.12
 		ro_ += sin(pump * PI) * 0.12
 	var rot := Basis.from_euler(Vector3(-up, ya, ro_)).get_rotation_quaternion()
-	g_pos = g_pos.lerp(pos, _k(15.0, dt))
-	g_rot = g_rot.slerp(rot, _k(15.0, dt))
+	var pose_rate := 26.0 if (strike >= 0.0 and strike_kind == "butt") else 15.0
+	g_pos = g_pos.lerp(pos, _k(pose_rate, dt))
+	g_rot = g_rot.slerp(rot, _k(pose_rate, dt))
 	# steps, breath and the sideways pull of a quick start
-	var sway := Vector3(sin(ph * TAU) * 0.012, absf(sin(ph * TAU)) * -0.016, 0) * w * (0.4 if stance == AIM else 1.0)
+	var sway := Vector3(sin(ph * TAU) * 0.012, absf(sin(ph * TAU)) * -0.016, 0) * w * lerpf(1.0, 0.4, clampf(aim_k, 0.0, 1.0))
 	sway += Vector3(-lv.x * 0.004, sin(t * 1.7 + 0.6) * 0.003 * (1.0 - w), 0)
 	var bs := Basis(g_rot) * Basis(Vector3.RIGHT, -kick_up * 0.3 - sway.y * 0.6)
 	var at := pc + g_pos + sway - bs.z * kick * 0.012
@@ -620,12 +761,11 @@ func _gun(dt: float, pc: Vector3, lv: Vector2, w: float) -> void:
 func _arms(dt: float, sl: Vector3, sr: Vector3, cb: Basis, pc: Vector3, lb: Basis, w: float, armed: bool) -> void:
 	var ua: float = d.ua
 	var fa: float = d.fa
-	var swing := sin(ph * TAU)
-	var amp := clampf(spd * 0.085, 0.0, 0.42) * w
-	var bend := clampf(spd * 0.06, 0.05, 0.34)
 	var free := func(s: float) -> Vector3:
-		var q := lb * Vector3(0.05 * s, -0.5 + bend * 0.5, 0.06 + bend * 0.45 - s * swing * amp)
-		return (sl if s > 0.0 else sr) + q + Vector3(0.015 * sin(t * 1.3 + s), 0, 0)
+		# Empty hands hang relaxed at the sides, with only a tiny sway following
+		# the body. No forward/back reaching arm swing while walking.
+		var sway := Vector3(0.012 * sin(t * 1.6 + s * 0.8), 0.004 * sin(t * 1.3 + s), 0.0)
+		return (sl if s > 0.0 else sr) + cb * (Vector3(0.06 * s, -0.50, 0.03) + sway)
 	var right: Vector3 = free.call(-1.0)
 	var left: Vector3 = free.call(1.0)
 	var rpole := Vector3(-0.55, -0.8, -0.35)
@@ -658,6 +798,88 @@ func _arms(dt: float, sl: Vector3, sr: Vector3, cb: Basis, pc: Vector3, lb: Basi
 				grip = Vector3(0.26, 1.68 + 0.4 * sin(lever_angle), 0.66 - 0.4 * cos(lever_angle))
 			left = grip
 			right = Vector3(-grip.x, grip.y, grip.z)
+		if strike >= 0.0:
+			# Bare-handed straight punch. Right button leads with the right fist;
+			# left button mirrors the entire motion for the left fist while the
+			# other hand stays up as a guard. A charged release skips the
+			# wind-up because the charge pose already holds it.
+			var s := clampf(strike, 0.0, 1.0)
+			var lp := strike_left
+			var side := 1.0 if lp else -1.0
+			var lead_rest: Vector3 = left if lp else right
+			var guard_rest: Vector3 = right if lp else left
+			var lead_sh: Vector3 = sl if lp else sr
+			var guard_pos := pc + Vector3(-side * 0.14, 0.06, 0.32)
+			var wind := lead_sh + Vector3(side * (0.05 + (0.06 if strike_charged else 0.0)), 0.05 + (0.03 if strike_charged else 0.0), -0.09 - (0.08 if strike_charged else 0.0))
+			var hit := pc + Vector3(side * 0.05, 0.05, 0.74)
+			var follow := pc + Vector3(-side * 0.04, 0.0, 0.44)
+			var lead := lead_rest
+			var guard_hand := guard_rest
+			if strike_charged:
+				if s < 0.20:
+					var u := smoothstep(0.0, 0.20, s)
+					lead = wind.lerp(hit, u)
+					guard_hand = guard_pos
+				elif s < 0.38:
+					var u := smoothstep(0.20, 0.38, s)
+					lead = hit.lerp(follow, u)
+					guard_hand = guard_pos
+				else:
+					var u := smoothstep(0.38, 1.0, s)
+					lead = follow.lerp(lead_rest, u)
+					guard_hand = guard_pos.lerp(guard_rest, u)
+			elif s < 0.20:
+				var u := smoothstep(0.0, 0.20, s)
+				lead = lead_rest.lerp(wind, u)
+				guard_hand = guard_rest.lerp(guard_pos, u)
+			elif s < 0.45:
+				var u := smoothstep(0.20, 0.45, s)
+				lead = wind.lerp(hit, u)
+				guard_hand = guard_pos
+			elif s < 0.62:
+				var u := smoothstep(0.45, 0.62, s)
+				lead = hit.lerp(follow, u)
+				guard_hand = guard_pos
+			else:
+				var u := smoothstep(0.62, 1.0, s)
+				lead = follow.lerp(lead_rest, u)
+				guard_hand = guard_pos.lerp(guard_rest, u)
+			if lp:
+				left = lead
+				right = guard_hand
+				lpole = Vector3(side * 0.55, -0.25, -0.65)
+				rpole = Vector3(-side * 0.5, -0.7, -0.15)
+			else:
+				right = lead
+				left = guard_hand
+				rpole = Vector3(side * 0.55, -0.25, -0.65)
+				lpole = Vector3(-side * 0.5, -0.7, -0.15)
+		elif charge > 0.0:
+			# Mouse held: the elbow draws back first, then the fist lifts in front
+			# of the chest and finally arcs back beside the shoulder. A straight
+			# hand path back to the shoulder used to line the arm up with the IK
+			# pole and flip the elbow around its axis; this waypoint path and the
+			# smoothly blended pole keep both elbow and upper-arm roll continuous.
+			var raw := clampf(charge, 0.0, 1.0)
+			var lp := charge_left
+			var side := 1.0 if lp else -1.0
+			var lead_rest: Vector3 = left if lp else right
+			var guard_rest: Vector3 = right if lp else left
+			var lead_sh: Vector3 = sl if lp else sr
+			var guard_pos := pc + Vector3(-side * 0.14, 0.06, 0.32)
+			var guard_hand := guard_rest.lerp(guard_pos, smoothstep(0.0, 1.0, raw))
+			var lead := lead_sh + _charge_hand_offset(side, raw)
+			var pole := _charge_pole(side, raw)
+			if lp:
+				left = lead
+				right = guard_hand
+				lpole = pole
+				rpole = Vector3(-side * 0.5, -0.7, -0.15)
+			else:
+				right = lead
+				left = guard_hand
+				rpole = pole
+				lpole = Vector3(-side * 0.5, -0.7, -0.15)
 		_limb(P.ARM_L, sl, left, ua, fa, lpole, 1.0)
 		_limb(P.ARM_R, sr, right, ua, fa, rpole, 1.0)
 		hand_l = left
@@ -678,6 +900,15 @@ func _arms(dt: float, sl: Vector3, sr: Vector3, cb: Basis, pc: Vector3, lb: Basi
 			"chop":
 				right += impact_basis * Vector3(0.0, -0.18 * impact, 0.02 * impact)
 				left += impact_basis * Vector3(0.0, 0.1 * impact, 0.0)
+			"punch":
+				right += impact_basis * Vector3(0.0, 0.06 * impact, 0.02 * impact)
+				left += impact_basis * Vector3(0.0, 0.04 * impact, 0.0)
+			"elbow":
+				left += impact_basis * Vector3(0.0, 0.1 * impact, 0.0)
+				right += impact_basis * Vector3(0.0, 0.06 * impact, -0.04 * impact)
+			"butt":
+				left += impact_basis * Vector3(0.0, 0.06 * impact, -0.06 * impact)
+				right += impact_basis * Vector3(0.0, 0.1 * impact, -0.1 * impact)
 			"swing":
 				left += impact_basis * Vector3(-0.2 * impact, 0.08 * impact, 0.0)
 				right += impact_basis * Vector3(0.2 * impact, -0.12 * impact, 0.0)
@@ -700,7 +931,9 @@ func _arms(dt: float, sl: Vector3, sr: Vector3, cb: Basis, pc: Vector3, lb: Basi
 		# Build the action from the actual aim direction and the dominant shoulder.
 		# The old version used the chest basis here, so the blade could point away
 		# from the target while the hit registered in front of the player.
-		var aim_basis := Basis(Vector3.UP, face)
+		# Rig-local forward: the node itself is already turned to the facing angle.
+		# Using the world facing angle again here would rotate every swing twice.
+		var aim_basis := cb
 		var shoulder := sr
 		var camera_bias := Vector3(0.04, 0.03, 0.04)
 		var idle := shoulder + aim_basis * Vector3(-0.08, -0.2, 0.28) + camera_bias
@@ -725,17 +958,17 @@ func _arms(dt: float, sl: Vector3, sr: Vector3, cb: Basis, pc: Vector3, lb: Basi
 			var wind_basis := aim_basis * Basis.from_euler(Vector3(-0.9, -0.75, -1.0))
 			var hit_basis := aim_basis * Basis.from_euler(Vector3(0.28, 0.0, 0.08))
 			var follow_basis := aim_basis * Basis.from_euler(Vector3(0.88, 0.55, 0.65))
-			# Each tool has its own motion language. A knife is a short thrust,
-			# the hatchet drops from above, the crowbar travels sideways, and the
+			# Each tool has its own motion language. The knife sweeps in a broad diagonal slash,
+	# the hatchet drops from above, the crowbar travels sideways, and the
 			# shovel drives forward with a lower push.
 			match held_melee:
 				"knife":
-					wind = shoulder + aim_basis * Vector3(-0.12, 0.08, -0.25) + camera_bias
-					hit = shoulder + aim_basis * Vector3(-0.04, -0.06, 0.52) + camera_bias
-					follow = shoulder + aim_basis * Vector3(-0.02, -0.14, 0.3) + camera_bias
-					wind_basis = aim_basis * Basis.from_euler(Vector3(-0.35, -0.35, -0.25))
-					hit_basis = aim_basis * Basis.from_euler(Vector3(PI * 0.5, 0.0, 0.0))
-					follow_basis = aim_basis * Basis.from_euler(Vector3(PI * 0.5 + 0.25, 0.15, 0.2))
+					wind = shoulder + aim_basis * Vector3(-0.34, 0.24, -0.10) + camera_bias
+					hit = shoulder + aim_basis * Vector3(0.02, -0.02, 0.50) + camera_bias
+					follow = shoulder + aim_basis * Vector3(0.32, -0.24, 0.24) + camera_bias
+					wind_basis = aim_basis * Basis.from_euler(Vector3(-0.55, -0.75, -0.55))
+					hit_basis = aim_basis * Basis.from_euler(Vector3(0.28, 0.55, 0.95))
+					follow_basis = aim_basis * Basis.from_euler(Vector3(0.65, 1.15, 1.55))
 				"hatchet":
 					wind = shoulder + aim_basis * Vector3(-0.25, 0.48, -0.18) + camera_bias
 					hit = shoulder + aim_basis * Vector3(-0.02, -0.14, 0.44) + camera_bias
@@ -769,6 +1002,27 @@ func _arms(dt: float, sl: Vector3, sr: Vector3, cb: Basis, pc: Vector3, lb: Basi
 				var u := smoothstep(0.62, 1.0, s)
 				grip = follow.lerp(idle, u)
 				tool_basis = Basis(follow_basis.get_rotation_quaternion().slerp(idle_basis.get_rotation_quaternion(), u)).scaled(Vector3.ONE * 2.0)
+		elif charge > 0.0:
+			# Right mouse held: draw the tool back into its wind-up and hold it
+			# there so the charged swing is clearly telegraphed on the character.
+			var u := smoothstep(0.0, 1.0, clampf(charge, 0.0, 1.0))
+			var wind := shoulder + aim_basis * Vector3(-0.34, 0.18, -0.2) + camera_bias
+			var wind_basis := aim_basis * Basis.from_euler(Vector3(-0.9, -0.75, -1.0))
+			match held_melee:
+				"knife":
+					wind = shoulder + aim_basis * Vector3(-0.34, 0.24, -0.10) + camera_bias
+					wind_basis = aim_basis * Basis.from_euler(Vector3(-0.55, -0.75, -0.55))
+				"hatchet":
+					wind = shoulder + aim_basis * Vector3(-0.25, 0.48, -0.18) + camera_bias
+					wind_basis = aim_basis * Basis.from_euler(Vector3(-1.35, -0.4, -0.55))
+				"crowbar":
+					wind = shoulder + aim_basis * Vector3(-0.42, 0.04, -0.12) + camera_bias
+					wind_basis = aim_basis * Basis.from_euler(Vector3(-0.15, -1.2, -0.9))
+				_:
+					wind = shoulder + aim_basis * Vector3(-0.18, 0.12, -0.22) + camera_bias
+					wind_basis = aim_basis * Basis.from_euler(Vector3(-0.55, -0.45, -0.35))
+			grip = idle.lerp(wind, u)
+			tool_basis = Basis(idle_basis.get_rotation_quaternion().slerp(wind_basis.get_rotation_quaternion(), u)).scaled(Vector3.ONE * 2.0)
 		# Long tools use the off hand on the shaft. The knife remains a quick
 		# one-handed action, while crowbar, hatchet and shovel have two-hand weight.
 		if held_melee == "knife":
@@ -854,23 +1108,37 @@ func _arms(dt: float, sl: Vector3, sr: Vector3, cb: Basis, pc: Vector3, lb: Basi
 					item = "med"
 					left = pc + Vector3(-0.04 + 0.07 * cos(a), -0.2 + 0.05 * sin(a), 0.26)
 					item_xf = Transform3D(Basis.from_euler(Vector3(0, a, 0.4)), left + Vector3(-0.02, 0.02, 0.05))
-	elif strike >= 0.0:
-		item = "knife"
+	elif strike >= 0.0 and strike_kind != "butt":
+		# Other one-handed actions keep the off hand busy; a butt strike keeps
+		# both hands on the weapon so the stock is driven by the whole gun.
 		var s := strike
-		var a := lerpf(1.35, -0.95, smoothstep(0.08, 0.42, s))
-		var r := 0.36 + 0.2 * sin(clampf(s * 2.2, 0.0, 1.0) * PI)
-		left = pc + Vector3(sin(a) * r, 0.06 - 0.1 * smoothstep(0.1, 0.5, s), cos(a) * r + 0.06)
-		left = left.lerp(on_gun, smoothstep(0.7, 1.0, s))
-		item_xf = Transform3D(Basis(Vector3.UP, a - 0.5), left)
-		if s > 0.8:
-			item = ""
+		var base_l := on_gun
+		var tuck := pc + Vector3(0.09, 0.05, 0.12)
+		var drive := pc + Vector3(-0.16, 0.07, 0.18)
+		var after := pc + Vector3(-0.22, 0.0, 0.28)
+		if s < 0.20:
+			var u := smoothstep(0.0, 0.20, s)
+			left = base_l.lerp(tuck, u)
+			lpole = Vector3(0.8, 0.1, -0.4)
+		elif s < 0.46:
+			var u := smoothstep(0.20, 0.46, s)
+			left = tuck.lerp(drive, u)
+			lpole = Vector3(0.15, -0.05, 1.0)
+		elif s < 0.64:
+			var u := smoothstep(0.46, 0.64, s)
+			left = drive.lerp(after, u)
+			lpole = Vector3(0.1, -0.3, 0.9)
+		else:
+			var u := smoothstep(0.64, 1.0, s)
+			left = after.lerp(base_l, u)
+			lpole = Vector3(0.3, -0.5, 0.4)
 	elif throwing >= 0.0:
 		var s := throwing
 		var up := smoothstep(0.0, 0.18, s)
 		var go := smoothstep(0.2, 0.36, s)
 		left = pc + Vector3(0.28, 0.1, 0.1).lerp(Vector3(0.3, 0.42, -0.18), up).lerp(Vector3(0.1, 0.2, 0.52), go)
 		left = left.lerp(on_gun, smoothstep(0.55, 0.95, s))
-	elif g.style == "pistol" and stance in [RELAX, SPRINT]:
+	elif g.style == "pistol" and stance == RELAX:
 		want = 1.0
 	off_k = lerpf(off_k, want, _k(12.0, dt))
 	if off_k > 0.01:

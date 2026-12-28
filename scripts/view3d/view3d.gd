@@ -11,11 +11,18 @@ extends Node3D
 const PXM := 16.0            # logic px per metre
 const GUN_H := 10.0          # logic px baked into muzzles, bullets and aim points
 const GUN_Y := 1.25          # m: the height that stands for
+const EAVE_H := 2.42         # m: wall-top / roof eave lip height (the highest bullet surface outside)
+const EAVE_OVER := 0.38      # m: how far the roof lip overhangs past a wall cell
 const WALL_H := 2.4
 const FOV := 27.0            # a long lens from far away: little perspective, but things do have depth
 const PITCH := 47.0          # degrees the camera looks down
 const DIST := 33.0           # m from the camera to the spot it looks at
+const ZOOM_MIN := 0.75       # mouse wheel: widest view
+const ZOOM_MAX := 1.75       # mouse wheel: closest view
+const ZOOM_STEP := 0.1       # zoom change per wheel notch
+const ZOOM_SPEED := 8.0      # zoom units per second while easing
 const HOLE := 0.105          # radius of the see-through hole, part of the picture's height
+const PICK_LAYER := 1 << 19  # 3D ray-pick layer of solid target models (not a gameplay physics layer)
 const SIL_ME := Color(0.3, 0.5, 0.66, 0.5)     # silhouettes behind walls: the player,
 const SIL_FRIEND := Color(0.62, 0.46, 0.2, 0.42) # his side,
 const SIL_FOE := Color(0.62, 0.12, 0.08, 0.46)     # everyone else (only while he can see them)
@@ -40,6 +47,9 @@ var actors: Array = []           # {a: Actor, rig: Rig3D | Beast3D, ...}
 var near: Array = []             # those of them close enough to the picture to be moved and drawn
 var shown: Array = []            # those of them whose figures are drawn (in the picture or just outside it)
 var by_id := {}                  # instance id of an actor -> entry
+const Dummy3D := preload("res://scripts/view3d/training_dummy3d.gd")
+var training_nodes: Array = []   # {t: TrainingTarget, n: Node3D root, body: Node3D, parts, picks, ...}
+var training_by_id := {}         # TrainingTarget instance id -> its training_nodes entry
 var on_screen := 0               # actors moved in the last frame
 var light_pairs: Array = []      # [PointLight2D, OmniLight3D, k, height]
 var blinkers: Array = []         # [Node3D, period, duty]
@@ -55,6 +65,9 @@ var wall_hole := 0.0             # 0..1: the hole in walls grows and shrinks ins
 var player_hidden := false       # a wall stands between the camera and the player
 var see_through := true          # false: no holes (tests; the silhouette then shows the player)
 var step_back := 1.0             # > 1: the camera stands further away (pictures of whole places)
+var zoom := 1.0                  # mouse wheel zoom factor (1 = default lens)
+var zoom_target := 1.0
+var shot_kick := 0.0             # short camera punch after the player fires (decays in _process)
 var power := 0.0                 # mains of the town
 var wind := 1.0
 var night_k := 0.0
@@ -70,7 +83,6 @@ var lightning_k := 0.0:
 	set(v):
 		lightning_k = v
 		_weather()
-var melee_swings: Array = []          # short close-range slash arcs drawn over the 3D scene
 # what tests ask for
 var flies_n: int:
 	get: return fx.flies_n
@@ -90,6 +102,87 @@ static func to3(p: Vector2, h := 0.0) -> Vector3:
 
 static func lp3(p: Vector2, hpx: float) -> Vector3:
 	return Vector3(p.x / PXM, GUN_Y * hpx / GUN_H, (p.y + hpx) / PXM)
+
+
+## The CollisionShape2D a 2D physics ray hit (null when it cannot be resolved).
+static func hit_shape(col, hit: Dictionary) -> CollisionShape2D:
+	if col is CollisionObject2D and hit.has("shape"):
+		var idx := int(hit.shape)
+		if idx >= 0:
+			var owner_id: int = int(col.shape_find_owner(idx))
+			var node = col.shape_owner_get_owner(owner_id)
+			if node is CollisionShape2D:
+				return node
+	return null
+
+
+## See-through cover: windows, fences, cloth shelters, clotheslines. Never a surface for aim or impacts.
+static func hit_transparent(col, sh: CollisionShape2D = null) -> bool:
+	if sh != null and sh.has_meta("transparent") and bool(sh.get_meta("transparent")):
+		return true
+	return col != null and is_instance_valid(col) and col.has_meta("transparent") and bool(col.get_meta("transparent"))
+
+
+## Top height and overhang of a bullet-blocking shape. A map wall without an explicit
+## material gets the roof eave lip (2.42 m, 0.38 m overhang) only while that house's
+## roof is on; while the roof is faded (standing inside / right beside the house) it
+## stays a plain wall top so the invisible roof never catches the cursor or a shot.
+## Props use their own "top". `near` (world map px) picks the wall cell under the hit.
+func surface_info(sh: CollisionShape2D, near := Vector2.INF) -> Dictionary:
+	if sh == null:
+		return {"top": WALL_H, "margin": 0.0, "wall": false}
+	if sh.has_meta("mat"):
+		return {"top": float(sh.get_meta("top", WALL_H)), "margin": 0.0, "wall": false}
+	var info := {"top": WALL_H, "margin": 0.0, "wall": true}
+	if near == Vector2.INF or not (sh.shape is RectangleShape2D):
+		return info
+	var house := _house_at_wall(sh, near)
+	if house != null and float(house.k) > 0.5:
+		info["top"] = EAVE_H
+		info["margin"] = EAVE_OVER
+	return info
+
+
+## House whose roof covers this wall cell (null for a free-standing wall or no house).
+func _house_at_wall(sh: CollisionShape2D, near: Vector2) -> Houses3D.House:
+	if raid == null or scenery == null or scenery.walls == null:
+		return null
+	var hs: Houses3D = scenery.walls.houses
+	if hs == null or hs.map == null or hs.at.is_empty():
+		return null
+	var c := float(MapData.CELL)
+	var sz: Vector2 = (sh.shape as RectangleShape2D).size
+	var center := sh.global_position
+	var x0 := int(floor((center.x - sz.x * 0.5) / c))
+	var x1 := int(ceil((center.x + sz.x * 0.5) / c)) - 1
+	var cy := clampi(int(floor(center.y / c)), 0, hs.map.ch - 1)
+	var cx := clampi(int(floor(near.x / c)), 0, hs.map.cw - 1)
+	var idx := hs.at[cy * hs.map.cw + cx]
+	if idx == 0:
+		# side-face hits sit just outside the row's column range
+		for off: int in [1, -1]:
+			var cx2: int = cx + off
+			if cx2 >= maxi(x0, 0) and cx2 <= mini(x1, hs.map.cw - 1):
+				idx = hs.at[cy * hs.map.cw + cx2]
+				if idx > 0:
+					break
+	if idx > 0 and idx <= hs.list.size():
+		return hs.list[idx - 1]
+	return null
+
+
+## Whether a map-px point lies inside the shape's footprint (optionally grown by margin metres).
+static func shape_contains(sh: CollisionShape2D, p: Vector2, margin_m := 0.0) -> bool:
+	if sh == null or not is_instance_valid(sh) or sh.shape == null:
+		return false
+	var lp: Vector2 = sh.global_transform.affine_inverse() * p
+	var m := margin_m * PXM
+	if sh.shape is RectangleShape2D:
+		var hs: Vector2 = (sh.shape as RectangleShape2D).size * 0.5
+		return absf(lp.x) <= hs.x + m and absf(lp.y) <= hs.y + m
+	if sh.shape is CircleShape2D:
+		return lp.length() <= (sh.shape as CircleShape2D).radius + m
+	return false
 
 
 func setup(r: Node) -> void:
@@ -134,6 +227,8 @@ func _ready() -> void:
 		if a and a.weapon and Items.is_firearm(a.weapon.id):
 			Guns3D.make(a.weapon.id, a.weapon.def.get("mods", {}))
 		add_actor(a)
+	for t in raid.training_targets:
+		add_training_target(t)
 	if raid.crows:
 		flock = Beast3D.Flock.new()
 		flock.lamps = light_pairs.map(func(q): return q[1]).filter(func(l): return l.shadow_enabled)
@@ -156,21 +251,30 @@ func screen_of(p: Vector2, hpx := 0.0) -> Vector2:
 	return cam.unproject_position(lp3(p, hpx))
 
 
+## World-space 3D point -> screen; returns Vector2.INF when behind the camera.
+func screen_of3(p3: Vector3) -> Vector2:
+	if cam.is_position_behind(p3):
+		return Vector2.INF
+	return cam.unproject_position(p3)
+
+
 func screen_dir(p: Vector2, d: Vector2) -> Vector2:
 	var v := screen_of(p + d * 16.0, GUN_H) - screen_of(p, GUN_H)
 	return v.normalized() if v.length() > 0.001 else d
 
 
-## A readable close-range cue. The actual hit still comes from Player.melee(),
-## this only makes the hand-tool swing unmistakable in the 3D view.
-func melee_swing(p: Vector2, d: Vector2, reach := 42.0, style := "push") -> void:
-	melee_swings.append({"p": p, "d": d.normalized(), "reach": reach, "style": style, "t": 0.0})
-
-
-## The cursor as a logic point at gun height (the plane bullets fly in). Over a body it means that body, whichever part
-## of it: a hound's back and a man's boots are not at gun height.
+## The cursor as a logic point at gun height (the plane the crosshair lives on).
+## Walls, doors, props and bodies do NOT clamp the crosshair: the pointer may sit across them,
+## so the crosshair stays under the mouse and the character turns toward that spot.
 func mouse_world() -> Vector2:
-	var mp := get_viewport().get_mouse_position()
+	return cursor_world(get_viewport().get_mouse_position())
+
+
+func mouse_surface() -> Dictionary:
+	return cursor_surface(get_viewport().get_mouse_position())
+
+
+func cursor_world(mp: Vector2) -> Vector2:
 	var o := cam.project_ray_origin(mp)
 	var d := cam.project_ray_normal(mp)
 	if d.y > -0.0001:
@@ -181,25 +285,159 @@ func mouse_world() -> Vector2:
 		var ground := o + d * (-o.y / d.y)
 		return Vector2(ground.x, ground.z) * PXM
 	var w := o + d * ((GUN_Y - o.y) / d.y)
-	var r := cam.global_basis.x
-	var n := Vector3(cam.global_basis.z.x, 0, cam.global_basis.z.z).normalized()
-	var best := 1e9
-	for e in shown:
-		if e.rig == null or not is_instance_valid(e.a):
-			continue
-		var a: Actor = e.a
-		if a.dead or a == raid.player or a.modulate.a < 0.5:
-			continue
-		var p := to3(a.global_position)
-		if p.distance_squared_to(w) > 12.0:
-			continue
-		var k := (p - o).dot(n) / d.dot(n)       # where the ray passes his axis
-		var q := o + d * k
-		var side := (q - p).dot(r)
-		if k < best and absf(side) < e.wide and q.y > -0.1 and q.y < e.tall:
-			best = k
-			w = p + r * side
 	return Vector2(w.x * PXM, w.z * PXM - GUN_H)
+
+
+## Ray vs a walking upright body cylinder: only a pixel really overlapping the body
+## hits, and the hit is where the ray enters the model, never a snap to its axis.
+func _ray_actor_hit(e: Dictionary, o: Vector3, d: Vector3) -> Dictionary:
+	if not is_instance_valid(e.a):
+		return {}
+	var a: Actor = e.a
+	if a.dead or a == raid.player or a.modulate.a < 0.5:
+		return {}
+	var ap := to3(a.global_position)
+	var rad := float(e.wide)
+	var tall := float(e.tall)
+	var rx := o.x - ap.x
+	var rz := o.z - ap.z
+	var aa := d.x * d.x + d.z * d.z
+	if aa < 0.000001:
+		return {}
+	var bb := 2.0 * (rx * d.x + rz * d.z)
+	var cc := rx * rx + rz * rz - rad * rad
+	var disc := bb * bb - 4.0 * aa * cc
+	var best := {}
+	if disc >= 0.0:
+		var t0 := (-bb - sqrt(disc)) / (2.0 * aa)
+		var y0 := o.y + d.y * t0
+		if t0 > 0.02 and y0 >= 0.0 and y0 <= tall:
+			var p := o + d * t0
+			var nr := Vector3(p.x - ap.x, 0.0, p.z - ap.z)
+			if nr.length_squared() > 0.0001:
+				nr = nr.normalized()
+			best = {"t": t0, "kind": "actor", "raw": Vector2(p.x * PXM, p.z * PXM),
+				"h": y0, "p3": p, "normal": nr, "actor": a}
+	if d.y < -0.0001 and tall < o.y:
+		var tt := (tall - o.y) / d.y
+		if tt > 0.02 and (best.is_empty() or tt < float(best.t)):
+			var pt := o + d * tt
+			var cx := pt.x - ap.x
+			var cz := pt.z - ap.z
+			if cx * cx + cz * cz <= rad * rad:
+				best = {"t": tt, "kind": "actor", "raw": Vector2(pt.x * PXM, pt.z * PXM),
+					"h": tall, "p3": pt, "normal": Vector3.UP, "actor": a}
+	return best
+
+
+## What the pointer pixel actually overlaps, first model along the camera ray:
+## solid target meshes (exact 3D triangle pick), character bodies, opaque wall/prop faces
+## and tops, else the ground plane. Transparent cover and roofs are passed through.
+## Returns raw map px x/z, the hit height h and its 3D point; kind is "actor", "wall",
+## "prop", "ground" or "far".
+func _pick_surface(mp: Vector2) -> Dictionary:
+	var o := cam.project_ray_origin(mp)
+	var d := cam.project_ray_normal(mp)
+	if d.y > -0.0001:
+		var far3 := o + d * 80.0
+		return {"raw": Vector2(far3.x * PXM, far3.z * PXM), "h": GUN_Y, "p3": far3,
+			"normal": Vector2.UP, "kind": "far"}
+	var tg := -o.y / d.y                         # ray parameter at the ground plane
+	var g3 := o + d * tg
+	var ground_raw := Vector2(g3.x * PXM, g3.z * PXM)
+	var best := {"t": tg, "kind": "ground", "raw": ground_raw, "h": 0.0, "p3": g3, "normal": Vector2.UP}
+	var best_t := tg
+
+	# 1. training target visual meshes: true ray/triangle pick at the cursor pixel.
+	if not is_inside_tree():
+		return best
+	var w3 := get_world_3d()
+	if w3 != null and w3.direct_space_state != null:
+		var q3 := PhysicsRayQueryParameters3D.create(o, o + d * tg, PICK_LAYER)
+		q3.collide_with_areas = false
+		q3.collide_with_bodies = true
+		var h3: Dictionary = w3.direct_space_state.intersect_ray(q3)
+		if not h3.is_empty():
+			var col = h3.collider
+			var who = col.get_meta("view_actor", null) if col != null and col.has_meta("view_actor") else null
+			var hp3: Vector3 = h3.position
+			var k3 := (hp3 - o).dot(d)
+			if who != null and is_instance_valid(who) and not who.dead and k3 > 0.01 and k3 < best_t:
+				best_t = k3
+				best = {"t": k3, "kind": "actor", "raw": Vector2(hp3.x * PXM, hp3.z * PXM),
+					"h": hp3.y, "p3": hp3, "normal": h3.normal, "actor": who,
+					"part": str(col.get_meta("view_part", ""))}
+
+	# 2. walking bodies near the picture: ray against their upright body volume.
+	for e in shown:
+		if e.rig == null:
+			continue
+		var cand: Dictionary = _ray_actor_hit(e, o, d)
+		if not cand.is_empty() and float(cand.t) > 0.01 and float(cand.t) < best_t:
+			best_t = float(cand.t)
+			best = cand
+
+	# 3. walls and props: walk the camera ray's footprint across 2D bullet blockers.
+	if raid == null or raid.get_world_2d() == null:
+		return best
+	var cam2 := Vector2(o.x * PXM, o.z * PXM)
+	var seg := ground_raw - cam2
+	var seg_len := seg.length()
+	if seg_len <= 1.0:
+		return best
+	var space: PhysicsDirectSpaceState2D = raid.get_world_2d().direct_space_state
+	var dir2 := seg / seg_len
+	var cur := cam2
+	# Walls and props share one StaticBody2D per layer, so excluding a body RID would drop
+	# every wall at once. Instead step the ray's start just past each rejected high hit;
+	# a 2D ray does not report shapes that contain its origin, so the next lower one wins.
+	for _i in 24:
+		var q := PhysicsRayQueryParameters2D.create(cur, ground_raw, Actor.LAYER_BULLET)
+		var hit: Dictionary = space.intersect_ray(q)
+		if hit.is_empty():
+			break
+		var col: Object = hit.collider
+		var sh: CollisionShape2D = hit_shape(col, hit)
+		var hp: Vector2 = hit.position
+		if hit_transparent(col, sh):
+			cur = hp + dir2 * 1.6
+			if cam2.distance_to(cur) >= seg_len:
+				break
+			continue
+		var info := surface_info(sh, hp)
+		var top := float(info.top)
+		var wall_like := bool(info.wall)
+		var ratio := clampf(cam2.distance_to(hp) / seg_len, 0.0, 1.0)
+		var t_side := tg * ratio
+		var y_hit := o.y + d.y * t_side
+		var side_ok := y_hit >= -0.05 and y_hit <= top + 0.03
+		var t_top := -1.0
+		var top_raw := Vector2.ZERO
+		if top < o.y:
+			var tt := (top - o.y) / d.y
+			if tt > 0.01 and tt <= tg + 0.02:
+				var p3t := o + d * tt
+				var p2t := Vector2(p3t.x * PXM, p3t.z * PXM)
+				if shape_contains(sh, p2t, float(info.margin)):
+					t_top = tt
+					top_raw = p2t
+		var kind := "wall" if wall_like or raid.map.wall_at(raid.map.cell_of(hp - hit.normal * 2.0)) >= 0 else "prop"
+		if t_top > 0.0 and (not side_ok or t_top <= t_side):
+			var pt3 := o + d * t_top
+			if t_top < best_t:
+				return {"t": t_top, "kind": kind, "raw": top_raw, "h": top, "p3": pt3, "normal": Vector2.UP, "top_hit": true}
+			return best
+		if side_ok and t_side < best_t:
+			return {"t": t_side, "kind": kind, "raw": hp, "h": maxf(y_hit, 0.0),
+				"p3": Vector3(hp.x / PXM, maxf(y_hit, 0.0), hp.y / PXM), "normal": hit.normal}
+		cur = hp + dir2 * 1.6
+		if cam2.distance_to(cur) >= seg_len:
+			break
+	return best
+
+
+func cursor_surface(mp: Vector2) -> Dictionary:
+	return _pick_surface(mp)
 
 
 # ================================================================== light and weather
@@ -429,15 +667,38 @@ func _camera() -> void:
 	_update_camera()
 
 
-func _update_camera() -> void:
+## Mouse wheel zoom: positive steps zoom in, negative steps zoom out.
+func zoom_by(steps: float) -> void:
+	zoom_target = clampf(zoom_target + steps * ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
+
+
+func _update_camera(dt := 0.0) -> void:
+	if dt > 0.0 and not is_equal_approx(zoom, zoom_target):
+		zoom = move_toward(zoom, zoom_target, ZOOM_SPEED * dt)
+		cam.fov = FOV / zoom
 	var c2: Camera2D = raid.camera
 	var player: Player = raid.player
 	_walk_offset = player.walk_render_offset() if player and not raid.title_mode else Vector2.ZERO
 	if player and player.riding():
 		raid.transport.render(_walk_offset)
 	mid = to3(c2.global_position + Vector2(0, 10) + _walk_offset)
-	cam.position = mid + cam.basis.z * DIST * step_back
+	shot_kick = maxf(0.0, shot_kick - dt * 11.0)
+	var punch := shot_kick * shot_kick
+	cam.rotation_degrees = Vector3(-PITCH + punch * 1.15, 45.0, punch * 0.45 * sin(shot_kick * 37.0))
+	cam.position = mid + cam.basis.z * DIST * step_back + cam.basis.z * (0.55 * punch)
 	day.follow(mid, (player.global_position + _walk_offset) / PXM)
+
+
+## A small camera punch for each player shot (scaled by the weapon's kick).
+func add_shot_kick(k: float) -> void:
+	shot_kick = clampf(maxf(shot_kick, 0.0) + k, 0.0, 1.0)
+
+
+## Entry (rig, height, width) of an actor in the 3D view; empty when it is not drawn there.
+func entry_of(a) -> Dictionary:
+	if a == null or not is_instance_valid(a):
+		return {}
+	return by_id.get(a.get_instance_id(), {})
 
 
 # ================================================================== actors
@@ -593,6 +854,203 @@ func _sync_actors(dt: float) -> void:
 		r.paint(0.17 if a.hit_flash > 0.0 else 0.0, 0.5 if a.dead else 0.0, clampf(1.15 - a.hp / maxf(a.max_hp, 1.0), 0.0, 1.0) * 0.9 if a.hp < a.max_hp * 0.85 else 0.0)
 		if e.has("gun"):
 			_lying_gun(e, dt)
+
+
+## Hub straw dummy: split into breakable parts (stump, lower stick, body core,
+## left/right crossbar arms, top stick + head) each with its own pick volume.
+func add_training_target(t) -> void:
+	if t == null:
+		return
+	var root := Node3D.new()
+	add_child(root)
+	var base := to3(t.global_position, scenery.rest(t.global_position / PXM))
+	root.position = base
+	var scale_k: float = 1.16 if t.target_kind == "melee" else 1.0
+	root.basis = Basis(Vector3.UP, t.target_yaw) * Basis.from_scale(Vector3.ONE * scale_k)
+	var meshes: Dictionary = Dummy3D.meshes()
+	var stump := Mats.put(root, meshes["stump"], scenery.low_mat)
+	stump.position = Dummy3D.pivot("stump")
+	var body := Node3D.new()
+	root.add_child(body)
+	var parts := {}
+	var picks := {}
+	for key in ["post_low", "core", "arm_l", "arm_r", "post_top"]:
+		var mi := Mats.put(body, meshes[key], scenery.low_mat)
+		mi.position = Dummy3D.pivot(key)
+		parts[key] = mi
+		var pb := StaticBody3D.new()
+		pb.collision_layer = PICK_LAYER
+		pb.collision_mask = 0
+		pb.set_meta("view_actor", t)
+		pb.set_meta("view_part", key)
+		var cs := CollisionShape3D.new()
+		cs.shape = (meshes[key] as Mesh).create_trimesh_shape()
+		pb.add_child(cs)
+		mi.add_child(pb)
+		picks[key] = pb
+	var en := {"t": t, "n": root, "stump": stump, "body": body, "parts": parts, "picks": picks,
+		"base": base, "yaw": t.target_yaw, "scale": scale_k, "debris": [], "collapsing": false,
+		"collapse_t": 0.0, "collapse_dir": Vector3(0, 0, 1)}
+	training_nodes.append(en)
+	training_by_id[t.get_instance_id()] = en
+	by_id[t.get_instance_id()] = {"a": t, "wide": 0.58, "tall": 2.05, "rig": null}
+
+
+func _pick_off(pb) -> void:
+	if pb != null and is_instance_valid(pb):
+		pb.collision_layer = 0
+		pb.set_meta("view_actor", null)
+		pb.queue_free()
+
+
+## Bullet ray vs the dummy's remaining part meshes (PICK_LAYER). `ray` is the
+## non-unit (E, slope, D) direction; returned t matches Bullets' parameter.
+func ray_training_parts(o: Vector3, ray: Vector3, max_t: float) -> Dictionary:
+	if max_t <= 0.02 or not is_inside_tree():
+		return {}
+	var l2 := ray.length_squared()
+	if l2 < 0.0001:
+		return {}
+	var dn := ray / sqrt(l2)
+	var q := PhysicsRayQueryParameters3D.create(o, o + dn * (max_t * sqrt(l2)), PICK_LAYER)
+	q.collide_with_bodies = true
+	q.collide_with_areas = false
+	var h: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
+	if h.is_empty():
+		return {}
+	var col = h.get("collider")
+	if col == null or not col.has_meta("view_actor"):
+		return {}
+	var who = col.get_meta("view_actor")
+	if who == null or not is_instance_valid(who) or who.dead:
+		return {}
+	var p3: Vector3 = h.position
+	return {"t": (p3 - o).dot(ray) / l2, "hit3": p3, "actor": who,
+		"part": str(col.get_meta("view_part", "")), "normal": h.normal}
+
+
+## A hit took one part off the dummy: detach it into a tumbling piece, or fold
+## the whole upper dummy down when the lower supporting stick snaps.
+func training_part_break(t, part: String, dir: Vector2, _hit3: Vector3) -> void:
+	if t == null or not is_instance_valid(t):
+		return
+	var en: Dictionary = training_by_id.get(t.get_instance_id(), {})
+	if en.is_empty():
+		return
+	var sc: float = en.scale
+	var push := Vector3(dir.x, 0.0, dir.y)
+	if push.length_squared() < 0.0001:
+		push = Basis(Vector3.UP, en.yaw) * Vector3(0, 0, 1)
+	push = push.normalized()
+	if part == "post_low":
+		if bool(en.collapsing):
+			return
+		en.collapsing = true
+		en.collapse_t = 0.0
+		en.collapse_dir = (Basis(Vector3.UP, en.yaw).inverse() * push).normalized()
+		for key in en.picks.keys():
+			_pick_off(en.picks[key])
+		en.picks.clear()
+		return
+	var mi: MeshInstance3D = en.parts.get(part, null)
+	if mi == null or not is_instance_valid(mi):
+		return
+	var pb = en.picks.get(part, null)
+	_pick_off(pb)
+	en.picks.erase(part)
+	en.parts.erase(part)
+	var gi: Transform3D = mi.global_transform
+	mi.reparent(self, true)
+	mi.global_transform = gi
+	# Tumble away from the shot with a little randomness, then rest on the ground.
+	var side := Vector3(-push.z, 0.0, push.x)
+	var vel: Vector3 = push * randf_range(1.3, 2.1) + side * randf_range(-0.55, 0.55) + Vector3.UP * randf_range(1.1, 1.9)
+	var axis := Vector3.UP.cross(push)
+	if axis.length_squared() < 0.0001:
+		axis = Vector3.RIGHT
+	axis = (axis + Vector3(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3), randf_range(-0.3, 0.3))).normalized()
+	var rest_y: float = (0.055 if part.begins_with("arm") else 0.15) * sc
+	en.debris.append({"node": mi, "pos": gi.origin, "vel": vel, "axis": axis,
+		"spin": randf_range(2.8, 6.2) * (0.7 if part == "post_top" else 1.0),
+		"angle": 0.0, "base_basis": gi.basis, "rest_y": rest_y, "settled": false})
+
+
+## Rebuild an intact dummy after its auto-reset timer (old debris and pieces are freed).
+func reset_training_target(t) -> void:
+	if t == null or not is_instance_valid(t):
+		return
+	var en: Dictionary = training_by_id.get(t.get_instance_id(), {})
+	if en.is_empty():
+		return
+	for d in en.get("debris", []):
+		var node = d.get("node")
+		if node != null and is_instance_valid(node):
+			node.queue_free()
+	var old_root = en.get("n")
+	if old_root != null and is_instance_valid(old_root):
+		old_root.queue_free()
+	training_nodes.erase(en)
+	training_by_id.erase(t.get_instance_id())
+	by_id.erase(t.get_instance_id())
+	add_training_target(t)
+
+
+func _update_training(dt: float) -> void:
+	for e in training_nodes:
+		var t = e.t
+		if not is_instance_valid(t):
+			continue
+		var n: Node3D = e.n
+		n.position = e.base
+		var sc: float = e.scale
+		var yb := Basis(Vector3.UP, e.yaw) * Basis.from_scale(Vector3.ONE * sc)
+		if bool(e.collapsing):
+			n.basis = yb
+			e.collapse_t = float(e.collapse_t) + dt
+			var k: float = clampf(float(e.collapse_t) / 0.85, 0.0, 1.0)
+			var ek: float = 1.0 - pow(1.0 - k, 3.0)
+			var f: Vector3 = e.collapse_dir
+			var hinge := Vector3(0.0, 0.30, 0.0)
+			var axis := Vector3.UP.cross(f)
+			if axis.length_squared() < 0.0001:
+				axis = Vector3.RIGHT
+			axis = axis.normalized()
+			var rot := Basis(axis, 1.52 * ek)
+			var body: Node3D = e.body
+			body.transform = Transform3D(rot, hinge - rot * hinge + Vector3(0.0, -0.16 * ek, 0.0))
+		else:
+			var w: float = t.wobble
+			if absf(w) > 0.0005:
+				var d: Vector2 = t.wobble_dir
+				n.basis = Basis(Vector3(d.y, 0.0, -d.x), w * 0.32) * yb
+			else:
+				n.basis = yb
+		for d in e.debris:
+			if bool(d.settled):
+				continue
+			var node: Node3D = d.node
+			if node == null or not is_instance_valid(node):
+				continue
+			var v: Vector3 = d.vel
+			v.y -= 9.8 * dt
+			var p: Vector3 = d.get("pos", node.position) + v * dt
+			var ang: float = d.angle + float(d.spin) * dt
+			var rest_y: float = d.rest_y
+			if p.y <= rest_y:
+				p.y = rest_y
+				if absf(v.y) > 0.9:
+					v.y = -v.y * 0.28
+					v.x *= 0.55
+					v.z *= 0.55
+					d.spin = float(d.spin) * 0.55
+				else:
+					v = Vector3.ZERO
+					d.spin = 0.0
+					d.settled = true
+			d.vel = v
+			d.pos = p
+			d.angle = ang
+			node.global_transform = Transform3D(Basis(d.axis, ang) * (d.base_basis as Basis), p)
 
 
 ## Somebody dies: the body falls the way the shot pushed it, the gun drops beside it.
@@ -790,12 +1248,19 @@ func add_decal_px(p: Vector2, col: Color, s: int) -> void:
 
 
 ## A bullet hit a wall / a tree, a crate, a car (pos: logic px, baked at gun height).
-func hit_wall(pos: Vector2, nrm: Vector2) -> void:
-	fx.hole(pos, nrm)
+## y_m >= 0 overrides the impact height (the pointer sits on that spot of the wall).
+func hit_wall(pos: Vector2, nrm: Vector2, y_m := -1.0, big := 1.0, normal3 := Vector3.ZERO) -> void:
+	fx.hole(pos, nrm, big, y_m, 0.193, normal3)
 
 
-func hit_thing(_pos: Vector2, _nrm: Vector2) -> void:
-	pass
+func hit_thing(pos: Vector2, nrm: Vector2, y_m := -1.0, mat := "", normal3 := Vector3.ZERO) -> void:
+	if mat in ["wood", "metal", "concrete", "brick", "sand"]:
+		fx.hole(pos, nrm, 0.78 if mat in ["wood", "metal"] else 0.62, y_m, 0.06, normal3)
+
+
+## A bullet stopped on the ground the pointer was on: a real scorched crater, not just a dot.
+func hit_ground(raw_pos: Vector2, big := 1.0) -> void:
+	fx.crater(raw_pos, big)
 
 
 # ================================================================== post
@@ -923,24 +1388,6 @@ func _behind_wall(p: Vector2) -> bool:
 
 
 func _draw_overlay() -> void:
-	for q: Dictionary in melee_swings:
-		var k := clampf(float(q.t) / 0.28, 0.0, 1.0)
-		var c := screen_of(q.p, GUN_H * 0.72)
-		var dir := screen_dir(q.p, q.d)
-		var rad := maxf(34.0, screen_of(q.p + q.d * float(q.reach), GUN_H * 0.72).distance_to(c))
-		var a := dir.angle()
-		var alpha := (1.0 - k) * 0.95
-		var style: String = str(q.get("style", "push"))
-		if style == "stab":
-			var start := c + dir * rad * 0.12
-			var tip := c + dir * rad * (0.82 + 0.18 * k)
-			overlay.draw_line(start, tip, Color(1.0, 0.88, 0.4, alpha), 3.0, true)
-			overlay.draw_line(start + Vector2(-dir.y, dir.x) * 3.0, tip + Vector2(-dir.y, dir.x) * 3.0, Color(1.0, 0.98, 0.74, alpha * 0.7), 1.5, true)
-		else:
-			var sweep := 1.25 if style == "chop" else (1.05 if style == "swing" else 0.7)
-			var end_angle := a + (0.22 if style == "chop" else 0.12)
-			overlay.draw_arc(c, rad, a - sweep, end_angle, 22, Color(1.0, 0.78, 0.3, alpha), 3.0, true)
-			overlay.draw_arc(c, rad * 0.82, a - sweep * 0.88, end_angle - 0.05, 18, Color(1.0, 0.96, 0.72, alpha * 0.8), 1.5, true)
 	for n in raid.fx.numbers:
 		var a := clampf(n.t / 0.3, 0.0, 1.0)
 		var col: Color = n.col
@@ -963,7 +1410,7 @@ func _process(dt: float) -> void:
 		if absf(mt - mist) > 0.01 or mt == 0.0:
 			mist = mt
 			_weather()
-	_update_camera()
+	_update_camera(dt)
 	beams.clear()
 	gear_t -= dt
 	if gear_t <= 0.0 and not actors.is_empty():      # a vest or a pack put on or taken off
@@ -973,6 +1420,7 @@ func _process(dt: float) -> void:
 			e.rig.wear(_wear(raid.player))
 	_globals(dt)
 	_sync_actors(dt)
+	_update_training(dt)
 	_sync_player_torch()
 	_sync_lights()
 	lamps.update(dt)
@@ -997,9 +1445,5 @@ func _process(dt: float) -> void:
 	scenery.follow(mid, feet)
 	_update_post(dt)
 	fx.update(dt)
-	for i in range(melee_swings.size() - 1, -1, -1):
-		melee_swings[i].t += dt
-		if melee_swings[i].t >= 0.28:
-			melee_swings.remove_at(i)
 	overlay.queue_redraw()
 	ms = (Time.get_ticks_usec() - t0) / 1000.0

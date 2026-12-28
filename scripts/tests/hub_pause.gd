@@ -87,11 +87,11 @@ func run() -> void:
 		await _key(KEY_RIGHT)
 	_check(Engine.max_fps == limit, "frame limit options wrap")
 	var vp := get_tree().root
-	_check(not Game.fine_shadows and vp.msaa_3d == Viewport.MSAA_2X and vp.scaling_3d_scale == 1.0, "native high uses smooth sampling")
+	_check(not Game.fine_shadows and vp.msaa_3d == Viewport.MSAA_DISABLED and vp.scaling_3d_scale == 1.0, "native high uses smooth sampling")
 	await _key(KEY_7)
 	_check(Game.fine_shadows and vp.msaa_3d == Viewport.MSAA_4X and cfg.load(path) == OK and cfg.get_value("video", "fine_shadows"), "fine sampling available and persisted")
 	await _key(KEY_LEFT)
-	_check(not Game.fine_shadows and Engine.max_fps == limit and vp.msaa_3d == Viewport.MSAA_2X and Game.frame_stats_enabled(), "smooth mode restored without touching cap or stats")
+	_check(not Game.fine_shadows and Engine.max_fps == limit and vp.msaa_3d == Viewport.MSAA_DISABLED and Game.frame_stats_enabled(), "smooth mode restored without touching cap or stats")
 	await _key(KEY_F3)
 	_check(not Game.frame_stats_enabled() and d.options[4][0].ends_with("关"), "F3 sync")
 	_check(cfg.load(path) == OK and not cfg.get_value("video", "show_fps", true), "F3 off saved")

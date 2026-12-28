@@ -109,12 +109,12 @@ func run() -> void:
 		r.hud.toast("演示 2/7：按 V 后切换到野外直刀", 2.6)
 		await AutoTest.seconds(2.8)
 	# The visual reach cue and the gameplay query must share the same boundary.
-	# At 31 px the calibrated 28 px knife cannot reach the target.
+	# The knife now reaches 34 px, up from the old 28 px.
 	var knife_origin := r.player.global_position
-	target.global_position = knife_origin + Vector2(31, 0)
+	target.global_position = knife_origin + Vector2(37, 0)
 	r.player.test_aim = target.global_position + Vector2(0, -8)
 	var knife_far: bool = r.player.melee_target() == null
-	target.global_position = knife_origin + Vector2(24, 0)
+	target.global_position = knife_origin + Vector2(28, 0)
 	r.player.test_aim = target.global_position + Vector2(0, -8)
 	var c0 := Items.cond_of(Game.gear.w1)
 	var hit := r.player.melee()

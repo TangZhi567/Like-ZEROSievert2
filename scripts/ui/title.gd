@@ -109,7 +109,7 @@ func _draw_menu() -> void:
 		Kit.rim(self, Vector2(320, 191), "重新开始的话，旧存档会改名为 save_old.json，留在存档文件夹里。", c, Kit.M, 0.5)
 	elif Game.save_note != "":
 		Kit.rim(self, Vector2(320, 316), Game.save_note, Color(Kit.GOLD, a), Kit.M, 0.5)
-	Kit.keys(self, Vector2(320, 333), [["WASD", "移动"], ["左键", "射击"], ["右键", "瞄准"], ["Shift", "冲刺"], ["Ctrl", "慢走"], ["R", "换弹"], ["G", "手雷"], ["V", "近战"], ["F", "手电"]], 0.5, c)
+	Kit.keys(self, Vector2(320, 333), [["WASD", "移动"], ["左键", "射击"], ["右键", "机瞄"], ["Shift", "冲刺"], ["Ctrl", "慢走"], ["R", "换弹"], ["G", "手雷"], ["V", "近战/枪托"], ["F", "手电"]], 0.5, c)
 	Kit.keys(self, Vector2(320, 347), [["E", "互动"], ["Tab", "背包"], ["K", "技能"], ["J", "任务"], ["M", "地图"], ["Esc", "暂停"], ["F11", "全屏"]], 0.5, c)
 
 

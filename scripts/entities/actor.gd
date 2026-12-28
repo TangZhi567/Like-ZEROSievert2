@@ -460,31 +460,88 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 
 
+## Where a bullet should start. Usually the muzzle; but when the barrel pokes into a wall or
+## prop while hugging it, start just in front of that blocker on our side so a point-blank
+## shot still hits the wall instead of spawning inside the collider and passing through it.
+func shot_origin(mz: Vector2, dir: Vector2) -> Vector2:
+	if not is_inside_tree():
+		return mz
+	var space := get_world_2d().direct_space_state
+	if space == null:
+		return mz
+	var from := global_position + Vector2(0, -6)
+	if mz.distance_squared_to(from) < 4.0:
+		return mz
+	var q := PhysicsRayQueryParameters2D.create(from, mz + dir * 2.0, Actor.LAYER_BULLET)
+	var hit: Dictionary = space.intersect_ray(q)
+	if hit.is_empty():
+		return mz
+	var hp: Vector2 = hit.position
+	var to_hit := hp - from
+	if to_hit.length() <= 2.0:
+		return from
+	return hp - to_hit.normalized() * 1.5
+
+
 ## Attempt to fire. Returns true if a shot happened.
 func try_fire(trigger: bool, accuracy_mul := 1.0) -> bool:
 	if weapon == null or dead:
 		return false
+	# Camp test range: infinite ammunition, no reload, no jams. The reserve in the bag is untouched.
+	var hub_inf: bool = raid != null and self == raid.player and raid.is_hub() and not weapon.def.get("melee", false)
+	if hub_inf:
+		weapon.ammo = int(weapon.def.get("mag", 1))
+		weapon.jammed = false
+		weapon.reloading = 0.0
+		weapon.clearing = false
 	if weapon.dry_fire(trigger):
 		Sfx.play("dry_fire", global_position, -6.0)
 		return false
 	if not weapon.want_fire(trigger):
 		return false
 	weapon.on_fired()
+	if hub_inf:
+		weapon.ammo = int(weapon.def.get("mag", 1))
 	var d: Dictionary = weapon.def
 	var mz := muzzle_world()
 	var moving: float = clamp(velocity.length() / 80.0, 0.0, 1.0)
+	var is_player: bool = raid != null and self == raid.player
 	var spread := deg_to_rad(weapon.spread_deg(moving, aiming)) * accuracy_mul
 	var pellets: int = d.get("pellets", 1)
-	# aim from muzzle to the aim point so the bullet converges on the cursor
-	var base_dir := (aim_point - mz).normalized() if aim_point.distance_to(mz) > 20.0 else aim_dir
-	for i in pellets:
-		var a := randfn(0.0, spread * 0.5) if pellets == 1 else randf_range(-spread, spread)
-		raid.bullets.spawn(mz, base_dir.rotated(a), d, self, team)
-	var big: float = clamp(d.get("kick", 2.0) / 2.5, 0.6, 2.2)
-	if d.get("flash", 1.0) > 0.0:
-		raid.fx.muzzle(mz, aim_dir, big * d.get("flash", 1.0), self)
+	# The player's ADS shots go exactly where the reticle points (zero random
+	# drift). Hip fire keeps the weapon's spread around the pointer so the wide
+	# hip ring and the tighter iron-sight ring describe real accuracy. AI shots
+	# keep their spread so fights stay fair.
+	var exact := false
+	if is_player:
+		exact = aiming
+	# The real pointer may sit on the ground or a face, not on the flat gun-height plane.
+	var surf: Dictionary = {}
+	if is_player and has_method("shot_surface"):
+		surf = call("shot_surface")
+	var aim_at := aim_point
+	if not surf.is_empty():
+		var raw: Vector2 = surf.get("raw", Vector2.INF)
+		if raw != Vector2.INF:
+			aim_at = raw - Vector2(0, View3D.GUN_H)
+	var base_dir := (aim_at - mz).normalized() if aim_at.distance_to(mz) > 20.0 else aim_dir
+	var spawn := shot_origin(mz, base_dir)
+	# One call per shot: Bullets lays out the pellets (shotgun ring around the cursor,
+	# exact single shots, AI random cone) and resolves the whole shot at once.
+	var spread_deg: float = 0.0
+	if not (exact and pellets <= 1):
+		spread_deg = rad_to_deg(spread)
+	raid.bullets.spawn(spawn, base_dir, d, self, team, 1.0, surf, spread_deg, exact)
+	var big: float = clamp(d.get("kick", 2.0) / 2.5, 0.6, 1.8)
+	var flash_k: float = float(d.get("flash", 1.0))
+	if flash_k > 0.0:
+		raid.fx.muzzle(mz, aim_dir, big * flash_k, self)
+		if raid.get("view3d") != null and raid.view3d.get("fx") != null:
+			raid.view3d.fx.muzzle_burst(self, base_dir, str(d.get("fx", "rifle")), big * flash_k, team, mz)
 		heat = minf(heat + 1.0, 14.0)
 		since_shot = 0.0
+	if self == raid.player and raid.get("view3d") != null:
+		raid.view3d.add_shot_kick(clampf(float(d.get("kick", 2.0)) * 0.32, 0.18, 1.0))
 	if d.get("no_casing", false):
 		pass    # revolver / break-open gun: the empties stay in until he reloads
 	elif d.get("caliber", "") == "12ga":
@@ -532,7 +589,7 @@ func start_reload(reserve: int) -> bool:
 	return true
 
 
-func take_hit(dmg: float, dir: Vector2, shooter: Node, pen: int, pos: Vector2) -> void:
+func take_hit(dmg: float, dir: Vector2, shooter: Node, pen: int, pos: Vector2, hit3 := Vector3.INF) -> void:
 	if dead:
 		return
 	var real := dmg
@@ -559,7 +616,11 @@ func take_hit(dmg: float, dir: Vector2, shooter: Node, pen: int, pos: Vector2) -
 	if hp <= 0.0:
 		die(shooter)
 	if shooter == raid.player and self != raid.player and is_instance_valid(shooter):
-		raid.player.hit_confirm(dead, armored)
+		var at3: Vector3 = hit3
+		if not at3.is_finite():
+			# Melee / explosions do not pass a 3D impact point: mark the body centre.
+			at3 = Vector3(global_position.x / View3D.PXM, 1.1, global_position.y / View3D.PXM)
+		raid.player.hit_confirm(dead, armored, at3)
 
 
 ## A visible reaction for close-range tool hits. Damage and knockback remain

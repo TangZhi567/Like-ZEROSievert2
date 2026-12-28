@@ -7,18 +7,23 @@ var max_stamina := 100.0
 var sprinting := false
 var stamina_lock := 0.0
 var trauma := 0.0
-var shot_run := 0          # shots fired in one go (a pause of 0.45 s ends it): the screen shakes only at every n-th
-var shot_last := -9.0
 var cam_look := Vector2.ZERO
 var _step_from := Vector2.ZERO
 var _step_to := Vector2.INF
 var test_aim := Vector2.INF   # autotest override (world pos)
+var test_surface := {}        # autotest override (View3D.cursor_surface result)
+var aim_surface := {}         # what the real pointer is on (View3D.cursor_surface)
+var aim_pitch := 0.0          # radians: + muzzle up to a high surface, - muzzle down at the feet
+var aim_visual_dir := Vector2.DOWN  # x/z toward the picked surface (keeps the 3D rig facing the impact point)
 var test_move := Vector2.INF
 var test_fire := false
 var torch := true          # F: flashlight on / off (matters after dark)
-var hitmark_ms := -100000   # last time one of our hits landed (HUD hit marker)
+var hitmark_ms := -100000   # last time one of our hits landed
 var hitmark_kill := false
 var hitmark_armor := false
+var hit_fx: Array = []          # per-hit-point marks {p3, ms, kill}
+var _hit_sfx_ms := -100000
+var reticle_kick_ms := -100000   # last shot time; HUD expands the reticle briefly
 var test_aim_hold := false
 const ENEMY_DMG_MUL := 0.75
 var enemy_dmg := ENEMY_DMG_MUL     # (the video scenario story_demo lowers it)
@@ -42,6 +47,9 @@ var stone_origin := Vector2.ZERO
 var stone_goal := Vector2.ZERO
 const STONE_FLIGHT := 0.55
 const STONE_RANGE := 240.0
+const ADS_SPEED_MUL := 0.35
+const ADS_BLEND_SPEED := 7.0
+var aim_k := 0.0
 
 
 func _ready() -> void:
@@ -63,8 +71,8 @@ func current_speed() -> float:
 	var s := move_speed
 	if sprinting:
 		s *= 1.55
-	if aiming:
-		s *= 0.6
+	if aim_k > 0.0:
+		s *= lerpf(1.0, ADS_SPEED_MUL, clampf(aim_k, 0.0, 1.0))
 	if Input.is_action_pressed("walk"):
 		s *= 0.5
 	if use_timer > 0.0:
@@ -153,9 +161,16 @@ func _process(delta: float) -> void:
 		super._process(delta)
 		_update_camera(delta)
 		return
+	if melee_face_lock > 0.0:
+		melee_face_lock = maxf(0.0, melee_face_lock - delta)
 	var mouse: Vector2 = raid.view3d.mouse_world() if raid.view3d else get_global_mouse_position()
 	if test_aim != Vector2.INF:
 		mouse = test_aim
+		aim_surface = {}
+	elif raid.view3d:
+		aim_surface = raid.view3d.mouse_surface()
+	else:
+		aim_surface = {}
 	aim_point = mouse
 	var pivot := global_position + gun_pivot_local()
 	var to := mouse - pivot
@@ -163,29 +178,79 @@ func _process(delta: float) -> void:
 		# The HUD compass, minimap and lamps follow the frame, not the
 		# next steering target. Mouse movement alone cannot turn a vehicle.
 		aim_dir = raid.transport.active.dir
+	elif melee_face_lock > 0.0:
+		# A swing that found something to hit turns the body that way for the
+		# duration of the animation, even if the pointer is still pointing off.
+		aim_dir = melee_face_dir
 	elif to.length() > 4.0:
 		aim_dir = to.normalized()
-	aiming = (input_enabled and Input.is_action_pressed("aim")) or test_aim_hold
+	# Vertical aim: the gun and arms follow the picked surface height (roof eave -> up,
+	# ground by the feet -> down), using the same surface point the bullets fly to.
+	var s := shot_surface()
+	var raw := aim_point + Vector2(0, View3D.GUN_H)
+	var aim_h := 0.0
+	var has_vis := false
+	if not s.is_empty() and s.get("raw", Vector2.INF) != Vector2.INF:
+		raw = s.raw
+		aim_h = float(s.get("h", 0.0))
+		has_vis = true
+	var adx := raw.x - global_position.x
+	var adz := raw.y - global_position.y
+	var ahd := sqrt(adx * adx + adz * adz)
+	if has_vis and ahd > 0.5:
+		aim_visual_dir = Vector2(adx, adz) / ahd
+	else:
+		aim_visual_dir = aim_dir
+	var want_pitch := clampf(atan2(aim_h - View3D.GUN_Y, maxf(ahd / View3D.PXM, 0.18)), -1.2, 1.2) if not riding() else 0.0
+	aim_pitch = lerpf(aim_pitch, want_pitch, 1.0 - exp(-16.0 * delta))
+	# Right mouse button is precision aim only while a firearm is held. With
+	# empty hands or a melee tool it winds up a charged melee strike instead.
+	aiming = (input_enabled and Input.is_action_pressed("aim") and not melee_capable()) or test_aim_hold
+	if gun_butt_active():
+		aiming = false
+	aim_k = move_toward(aim_k, 1.0 if aiming else 0.0, delta * ADS_BLEND_SPEED)
+	_melee_charge_tick(delta)
 	super._process(delta)
 	if not riding():
 		_weapon_input()
 	else:
 		aiming = false
+		cancel_melee_charge()
 	_use_tick(delta)
 	_update_camera(delta)
 
 
+## The surface the real pointer is on, in the form Bullets.spawn expects. Autotests that drive
+## test_aim keep aiming at that exact point; the 2D fallback uses the raw cursor position.
+func shot_surface() -> Dictionary:
+	if not test_surface.is_empty():
+		return test_surface
+	if test_aim != Vector2.INF:
+		return {}
+	if raid == null or raid.view3d == null:
+		return {"raw": aim_point + Vector2(0, View3D.GUN_H), "h": 0.0, "p3": Vector3.ZERO,
+			"normal": Vector2.UP, "kind": "ground"}
+	# Use the surface sampled from the pointer this frame (test_aim clears it above).
+	return aim_surface
+
+
 func _weapon_input() -> void:
-	if weapon == null:
-		return
 	var trig := (input_enabled and Input.is_action_pressed("fire")) or test_fire
-	if use_timer > 0.0 or sprinting or raid.is_hub():
+	# Attacking is allowed in camp too (melee and shooting work there).
+	if use_timer > 0.0 or sprinting:
 		trig = false
+	if weapon == null:
+		# Empty hands: real mouse keys are routed through _unhandled_input so left
+		# and right both support click / hold-charge punches. test_fire remains a
+		# simple autotest trigger for the left fist.
+		if test_fire and not melee_charging:
+			melee(1.0, false, true)
+		return
 	# Tools occupy the same slots as firearms, but left click swings them instead of
 	# trying to fire a zero-round magazine.  V/melee remains available as the quick
 	# attack key, so a player can keep fighting while the firearm is empty.
 	if weapon.def.get("melee", false):
-		if trig:
+		if trig and not melee_charging:
 			melee()
 		return
 	var first_trigger := trig and not weapon.trigger_was_down
@@ -209,10 +274,40 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ride") and raid.transport:
 		raid.transport.toggle()
 		return
+	if event is InputEventMouseButton and event.pressed and not raid.ui_open and not (raid.hud and raid.hud.big_map):
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			if raid.view3d:
+				raid.view3d.zoom_by(maxf(1.0, event.factor))
+			return
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			if raid.view3d:
+				raid.view3d.zoom_by(-maxf(1.0, event.factor))
+			return
 	if riding():
 		if event.is_action_pressed("reload"):
 			raid.transport.repair()
 		return
+	# Empty hands: left mouse = left fist, right mouse = right fist. Both are
+	# quick on click and wind up while held. A melee tool keeps right click for
+	# its charged swing; a firearm keeps right click for precision aim.
+	if melee_capable():
+		if weapon == null:
+			if event.is_action_pressed("fire"):
+				if not raid.ui_open and not (raid.hud and raid.hud.big_map):
+					start_melee_charge(true)
+				return
+			if event.is_action_released("fire"):
+				if melee_charging and melee_charge_left:
+					release_melee_charge()
+				return
+		if event.is_action_pressed("aim"):
+			if not raid.ui_open and not (raid.hud and raid.hud.big_map):
+				start_melee_charge(false)
+			return
+		if event.is_action_released("aim"):
+			if melee_charging and not melee_charge_left:
+				release_melee_charge()
+			return
 	if event.is_action_pressed("reload"):
 		request_reload()
 	elif event.is_action_pressed("distract"):
@@ -252,23 +347,132 @@ func _unhandled_input(event: InputEvent) -> void:
 var throw_cd := 0.0
 var hit_marks: Array = []      # [{src: Vector2, t: s left, k: 0..1 strength}] drawn by the HUD
 var melee_cd := 0.0
+const MELEE_CHARGE_TIME := 0.9
+const MELEE_CHARGE_MIN := 0.1
+const MELEE_CHARGE_MAX_BONUS := 0.9
+const MELEE_FACE_LOCK := 0.30       # keep facing the auto-picked target while the swing shows
+var melee_face_lock := 0.0
+var melee_face_dir := Vector2.RIGHT
+var melee_charging := false
+var melee_charge_t := 0.0
+var melee_charge_k := 0.0
+var melee_swing_charged := false   # current swing came from a held charge (skip re-winding up)
+var melee_swing_left := false      # current bare-hand swing uses the left fist
+var melee_charge_left := false     # held bare-hand charge is winding up the left fist
+var test_melee_hold := false   # autotest override for keeping the charge held
 
 
-## The enemy a knife strike would hit right now (closest in a short arc ahead), or null.
+## Empty hands or a melee tool use mouse buttons for melee attacks (bare hands:
+## left = left fist, right = right fist; tool: right = charged swing).
+## A firearm keeps right click for precision aim.
+func melee_capable() -> bool:
+	return weapon == null or bool(weapon.def.get("melee", false))
+
+
+func is_firearm_held() -> bool:
+	return weapon != null and not bool(weapon.def.get("melee", false))
+
+
+## True while a firearm butt strike is playing; the gun is busy swinging, so
+## right-click aim pauses and resumes after the animation.
+func gun_butt_active() -> bool:
+	return is_firearm_held() and Game.ms() / 1000.0 < melee_cd
+
+
+## Current reticle half-angle in degrees: hip fire uses the weapon's full
+## spread, ADS tightens it by the weapon's ads factor, and aim_k blends both.
+func aim_spread_deg(ads_override := -1.0) -> float:
+	if not is_firearm_held():
+		return 0.0
+	var moving := clampf(velocity.length() / 80.0, 0.0, 1.0)
+	var hip := weapon.spread_deg(moving, false)
+	var ads := weapon.spread_deg(moving, true)
+	var k := clampf(aim_k if ads_override < 0.0 else ads_override, 0.0, 1.0)
+	return lerpf(hip, ads, k)
+
+
+## Screen-space half-gap of the gun crosshair: hip fire is a wide four-tick
+## cross sized by the weapon's full spread, iron sights bring the ticks inward
+## around a small centre dot. aim_k blends the two without moving the centre.
+func reticle_radius() -> float:
+	if not is_firearm_held():
+		return 2.5
+	# Compact BF1-style gap: hip fire opens with real spread, ADS closes right
+	# around the centre dot. Still in logical 640x360 UI units.
+	var hip := clampf(2.6 + aim_spread_deg(0.0) * 0.55, 3.0, 8.0)
+	var ads := clampf(1.2 + aim_spread_deg(1.0) * 0.30, 1.6, 3.2)
+	return lerpf(hip, ads, clampf(aim_k, 0.0, 1.0))
+
+
+func start_melee_charge(use_left := false) -> void:
+	if dead or not input_enabled or raid == null or raid.state != "play" or raid.ui_open or riding() or not melee_capable():
+		return
+	if use_timer > 0.0 or (raid.hud and raid.hud.big_map):
+		return
+	if melee_charging:
+		return
+	melee_charging = true
+	melee_charge_left = use_left and weapon == null
+	melee_charge_t = 0.0
+	melee_charge_k = 0.0
+	aiming = false
+
+
+func cancel_melee_charge() -> void:
+	melee_charging = false
+	melee_charge_left = false
+	melee_charge_t = 0.0
+	melee_charge_k = 0.0
+
+
+func _melee_charge_tick(delta: float) -> void:
+	if not melee_charging:
+		return
+	if dead or not input_enabled or raid == null or raid.state != "play" or raid.ui_open or riding() or not melee_capable() or use_timer > 0.0:
+		cancel_melee_charge()
+		return
+	var charge_action := "fire" if melee_charge_left else "aim"
+	if not Input.is_action_pressed(charge_action) and not test_melee_hold:
+		cancel_melee_charge()
+		return
+	melee_charge_t = minf(MELEE_CHARGE_TIME, melee_charge_t + delta)
+	# A short tap is a plain strike with no charge bonus; only holding past
+	# the minimum starts building the heavier release.
+	melee_charge_k = clampf((melee_charge_t - MELEE_CHARGE_MIN) / maxf(0.01, MELEE_CHARGE_TIME - MELEE_CHARGE_MIN), 0.0, 1.0)
+
+
+func release_melee_charge() -> void:
+	if not melee_charging:
+		return
+	var k := melee_charge_k
+	var use_left := melee_charge_left
+	cancel_melee_charge()
+	melee(1.0 + MELEE_CHARGE_MAX_BONUS * k, k > 0.001, use_left)
+
+
+## Closest attackable actor within melee reach in the 180° half-circle ahead,
+## or null. Not only enemies: camp straw dummies (any actor that can be hit and
+## is not on our team) also count, so a swing automatically goes their way.
 func melee_target() -> Actor:
 	var md := _active_melee_stats()
 	var reach_len: float = float(md.get("melee_reach", 34.0))
-	var reach := global_position + aim_dir * minf(reach_len * 0.35, 18.0)
 	var best: Actor = null
-	var bd := reach_len
-	for e in raid.around(global_position):
+	var bd := reach_len + 1.0
+	var cand: Array = raid.around(global_position)
+	if not raid.training_targets.is_empty():
+		cand = cand.duplicate()
+		cand.append_array(raid.training_targets)
+	for e in cand:
 		if not is_instance_valid(e) or e.dead or e.team == team:      # never the wardens
 			continue
 		var to: Vector2 = e.global_position - global_position
-		var d: float = e.global_position.distance_to(reach)
-		if d < bd and to.length() <= reach_len + 1.0 and absf(aim_dir.angle_to(to)) < 1.25:
-			bd = d
-			best = e
+		var dist := to.length()
+		if dist > bd:
+			continue
+		if dist > 0.01 and absf(aim_dir.angle_to(to)) > PI * 0.5 + 0.001:
+			continue
+		bd = dist
+		best = e
 	return best
 
 
@@ -302,18 +506,49 @@ func can_takedown(e: Actor) -> bool:
 	return r.target != self and r.state in [Raider.S.IDLE, Raider.S.PATROL, Raider.S.INVESTIGATE] and r.aim_dir.dot(-dir) < 0.35
 
 
-## The equipped tool's melee fields, or the low-damage fist fallback when no tool
-## is equipped or its condition has reached zero.
+## Hand-to-hand fallback: quick low-damage jab when both hands are empty or the
+## equipped tool is broken.
+func _fist_stats() -> Dictionary:
+	return {"melee_damage": 14.0, "melee_reach": 24.0, "melee_cd": 0.70,
+		"melee_stamina": 7.0, "melee_noise": 45.0, "melee_pen": 0, "melee_knock": 80.0,
+		"melee_arc": 0.9, "melee_takedown": true}
+
+
+## While a firearm is held, V is a butt strike: the stock is driven forward /
+## swung down with both hands, harder than a fist and a little longer, but still
+## far weaker than a dedicated blade.
+func _butt_stats() -> Dictionary:
+	return {"melee_damage": 26.0, "melee_reach": 30.0, "melee_cd": 0.66,
+		"melee_stamina": 10.0, "melee_noise": 80.0, "melee_pen": 1, "melee_knock": 160.0,
+		"melee_arc": 1.0, "melee_takedown": true}
+
+
+## The equipped tool's melee fields, butt strike when holding a firearm, or the
+## fist fallback when no tool is equipped / the tool has reached zero condition.
 func _active_melee_stats() -> Dictionary:
 	if weapon != null and weapon.def.get("melee", false):
 		var it: Dictionary = Game.gear.get("w%d" % slot_i, {})
 		if not it.is_empty() and Items.cond_of(it) > 0.0:
 			return weapon.def
-	return {"melee_damage": 14.0, "melee_reach": 26.0, "melee_cd": 0.78,
-		"melee_stamina": 8.0, "melee_noise": 55.0, "melee_pen": 0, "melee_knock": 70.0,
-		# A stealth takedown is retained as a contextual action. Ordinary punches
-		# remain the low-damage fallback and are never the main weapon system.
-		"melee_takedown": true}
+		return _fist_stats()
+	if weapon != null:
+		return _butt_stats()
+	return _fist_stats()
+
+
+func _melee_style() -> String:
+	if weapon != null:
+		if weapon.def.get("melee", false):
+			var it: Dictionary = Game.gear.get("w%d" % slot_i, {})
+			if not it.is_empty() and Items.cond_of(it) > 0.0:
+				match weapon.id:
+					"knife": return "stab"
+					"hatchet": return "chop"
+					"crowbar": return "swing"
+					_: return "push"
+			return "punch"
+		return "butt"
+	return "punch"
 
 
 ## Move to the carried hand tool when the active firearm has no rounds.  This
@@ -332,6 +567,8 @@ func switch_to_empty_melee() -> bool:
 
 
 func _wear_melee() -> void:
+	if raid.is_hub():
+		return
 	if weapon == null or not weapon.def.get("melee", false):
 		return
 	var it: Dictionary = Game.gear.get("w%d" % slot_i, {})
@@ -345,27 +582,41 @@ func _wear_melee() -> void:
 		raid.hud.toast("%s 已损坏，只能用拳头" % Items.name_of(weapon.id), 2.0)
 
 
-## V: knife. Unaware humans struck from behind die silently (takedown); otherwise a cut + shove.
-func melee() -> Actor:
+## Melee: a quick jab by default, or a heavier hit when a mouse button was held.
+## Bare hands alternate by button (right by default, left when use_left is true).
+## Unaware humans struck from behind die silently (takedown); otherwise a cut + shove.
+func melee(power := 1.0, from_charge := false, use_left := false) -> Actor:
+	cancel_melee_charge()
+	power = clampf(power, 1.0, 1.0 + MELEE_CHARGE_MAX_BONUS)
 	var now := Game.ms() / 1000.0
-	if dead or raid.is_hub() or use_timer > 0.0 or now < melee_cd:
+	if dead or use_timer > 0.0 or now < melee_cd:
 		return null
 	var md := _active_melee_stats()
-	var style := "stab" if weapon != null and weapon.id == "knife" else ("chop" if weapon != null and weapon.id == "hatchet" else ("swing" if weapon != null and weapon.id == "crowbar" else "push"))
+	var style := _melee_style()
 	var cost: float = float(md.get("melee_stamina", 16.0))
 	if stamina < cost:
+		melee_swing_charged = false
+		melee_swing_left = false
 		if raid.hud:
 			raid.hud.toast("体力不足，无法挥动近战物体", 1.2)
 		return null
 	stamina -= cost
+	melee_swing_charged = from_charge
+	melee_swing_left = use_left and weapon == null
 	melee_cd = now + float(md.get("melee_cd", 0.55))
-	Sfx.play("swoosh", global_position, -4.0, 0.1)
-	# The 3D view needs the same event as the gameplay hit so the player can
-	# clearly read this as a hand-tool swing instead of another muzzle attack.
-	if raid.view3d:
-		raid.view3d.melee_swing(global_position, aim_dir, float(md.get("melee_reach", 42.0)), style)
-	gun_kick = 5.0
+	var swing_vol := -4.0 if style in ["stab", "chop", "swing", "push"] else (-5.0 if style == "butt" else -8.0)
+	Sfx.play("swoosh", global_position, swing_vol, 0.1)
+	var hit_sfx := "stab" if style in ["stab", "chop", "swing", "push"] else "hit_flesh"
+	gun_kick = 5.0 * (0.85 + 0.35 * (power - 1.0))
 	var best := melee_target()
+	if best != null:
+		var to_best: Vector2 = best.global_position - global_position
+		if to_best.length_squared() > 0.01:
+			# Auto-aim the swing at whatever valid target was found: lock the
+			# facing briefly so the body/arm animation follows this direction.
+			melee_face_dir = to_best.normalized()
+			aim_dir = melee_face_dir
+			melee_face_lock = MELEE_FACE_LOCK
 	var sw := aim_dir.angle()
 	for i in 0 if raid.view3d else 6:      # the 3D view moves the arm
 		var a := sw + (i - 2.5) * 0.28
@@ -375,16 +626,17 @@ func melee() -> Actor:
 		return null
 	var dir := (best.global_position - global_position).normalized()
 	best.melee_reaction(style, dir)
+	var dmg: float = float(md.get("melee_damage", 34.0)) * power
 	if can_counter(best):
 		# a hound mid-leap: the knife meets it in the air
 		var h: Hound = best
 		h.bit = true
-		h.take_hit(maxf(80.0, float(md.get("melee_damage", 34.0)) * 1.4), dir, self, int(md.get("melee_pen", 1)), h.global_position + Vector2(0, -6))
-		h.knock += dir * float(md.get("melee_knock", 140.0))
+		h.take_hit(maxf(80.0 * power, dmg * 1.4), dir, self, int(md.get("melee_pen", 1)), h.global_position + Vector2(0, -6))
+		h.knock += dir * float(md.get("melee_knock", 140.0)) * power
 		if not h.dead:
 			h._set_state(Hound.S.RECOVER)
 			h.recover_time = 1.6
-		Sfx.play("stab", h.global_position, 0.0, 0.05)
+		Sfx.play(hit_sfx, h.global_position, 0.0, 0.05)
 		Game.add_xp(10, "反击")
 		Game.quest_event("do", "counter")
 		Game.hitstop(0.07)
@@ -394,18 +646,22 @@ func melee() -> Actor:
 	if can_takedown(best) and bool(md.get("melee_takedown", true)):
 		best.armor = {}
 		best.take_hit(9999.0, dir, self, 9, best.global_position + Vector2(0, -8))
-		Sfx.play("stab", best.global_position, 0.0, 0.05)
+		Sfx.play(hit_sfx, best.global_position, 0.0, 0.05)
 		Game.add_xp(25, "暗杀")
 		Game.quest_event("do", "takedown")
 		Game.hitstop(0.08)
 		add_trauma(0.15)
 		_wear_melee()
 	else:
-		best.take_hit(float(md.get("melee_damage", 34.0)), dir, self, int(md.get("melee_pen", 1)), best.global_position + Vector2(0, -8))
-		best.knock += dir * float(md.get("melee_knock", 140.0))
-		Sfx.play("stab", best.global_position, -3.0, 0.1)
-		Game.hitstop(0.04)
-		add_trauma(0.22)
+		var msurf: Dictionary = shot_surface()
+		if best.has_method("take_hit_at") and str(msurf.get("kind", "")) == "actor" and msurf.get("actor") == best:
+			best.take_hit_at(dmg, dir, self, int(md.get("melee_pen", 1)), best.global_position + Vector2(0, -8), msurf.get("p3", Vector3.INF))
+		else:
+			best.take_hit(dmg, dir, self, int(md.get("melee_pen", 1)), best.global_position + Vector2(0, -8))
+		best.knock += dir * float(md.get("melee_knock", 140.0)) * power
+		Sfx.play(hit_sfx, best.global_position, -3.0, 0.1)
+		Game.hitstop(0.04 + 0.04 * (power - 1.0))
+		add_trauma(0.22 + 0.12 * (power - 1.0))
 		raid.make_noise(global_position, float(md.get("melee_noise", 90.0)), self)
 		_wear_melee()
 	return best
@@ -578,20 +834,11 @@ func refresh_weapon() -> void:
 
 
 func _on_fired() -> void:
+	reticle_kick_ms = Game.ms()
 	raid.shots += 1
 	if raid.shots == 1 and raid.story and raid.map.snowy() and Game.quest_active("s_silent"):
 		raid.hud.toast("你开枪了——“别吵醒它们”这一趟不算。", 3.0)
 	var d: Dictionary = weapon.def
-	# the screen does not shake at every shot: once every ~15 % of a magazine fired in one go (at least every 2nd shot),
-	# so a short burst stays still and a long one rocks the view now and then
-	var now := Game.ms() / 1000.0
-	if now - shot_last > maxf(0.45, d.get("interval", 0.1) + 0.3):     # (a bolt gun fired as fast as it goes is "one go" too)
-		shot_run = 0
-	shot_last = now
-	shot_run += 1
-	if shot_run % maxi(2, roundi(d.get("mag", 10) * 0.15)) == 0:
-		add_trauma(clampf(0.3 + d.get("kick", 2.0) * 0.06, 0.35, 0.65))
-		cam_look -= aim_dir * d.get("kick", 2.0) * 0.8
 	# the last fifth of a magazine: a light rattle with each shot, a little louder towards the end, so the ear
 	# knows a reload is coming without a look at the numbers
 	var mag: int = d.get("mag", 10)
@@ -625,11 +872,11 @@ func add_trauma(t: float) -> void:
 func _update_camera(delta: float) -> void:
 	var cam: Camera2D = raid.camera
 	var mouse := aim_point
-	var look_max := 70.0 if not aiming else 140.0
-	if weapon and weapon.def.get("scope", false) and aiming:
-		look_max = 230.0
+	# Hip fire and iron sights keep the same look bias: entering ADS must not
+	# pan the view, so the crosshair stays put and only tightens in place.
+	var look_max := 70.0
 	var off := (mouse - global_position)
-	var target_look := off * (0.22 if not aiming else 0.45)
+	var target_look := off * 0.22
 	if riding():
 		# Keep the way ahead visible even when the pointer is parked on a HUD corner.
 		target_look = velocity * 0.23
@@ -666,15 +913,23 @@ func _use_tick(delta: float) -> void:
 			use_item = ""
 
 
-## One of our bullets / blades / grenades hurt something: crosshair marker + tick (red on a kill).
-func hit_confirm(kill: bool, armored: bool) -> void:
-	hitmark_ms = Game.ms()
+## One of our bullets / blades / grenades hurt something: queue a yellow hit X
+## at the actual 3D hit point (several enemies hit by one blast each get one).
+func hit_confirm(kill: bool, armored: bool, at3 := Vector3.INF) -> void:
+	var now: int = Game.ms()
+	hitmark_ms = now
 	hitmark_kill = kill
 	hitmark_armor = armored
-	Sfx.ui("killmark" if kill else "hitmark", -7.0 if kill else -12.0)
+	if at3.is_finite():
+		hit_fx.append({"p3": at3, "ms": now, "kill": kill})
+		if hit_fx.size() > 24:
+			hit_fx.pop_front()
+	if now - _hit_sfx_ms >= 40:
+		_hit_sfx_ms = now
+		Sfx.ui("killmark" if kill else "hitmark", -7.0 if kill else -12.0)
 
 
-func take_hit(dmg: float, dir: Vector2, shooter: Node, pen: int, pos: Vector2) -> void:
+func take_hit(dmg: float, dir: Vector2, shooter: Node, pen: int, pos: Vector2, hit3 := Vector3.INF) -> void:
 	if dead or (raid and raid.state == "extracted"):
 		return
 	if shooter is Raider:
@@ -687,7 +942,7 @@ func take_hit(dmg: float, dir: Vector2, shooter: Node, pen: int, pos: Vector2) -
 	hit_marks.append({"src": src, "t": 1.4, "k": clampf(dmg / 40.0, 0.4, 1.0)})
 	if hit_marks.size() > 6:
 		hit_marks.pop_front()
-	super.take_hit(dmg, dir, shooter, pen, pos)
+	super.take_hit(dmg, dir, shooter, pen, pos, hit3)
 	if AutoTest.active:
 		AutoTest.log_msg("HIT by %s dmg=%.1f lost=%.1f" % [shooter.kind if shooter is Actor else str(shooter), dmg, hp0 - hp])
 	add_trauma(0.35)

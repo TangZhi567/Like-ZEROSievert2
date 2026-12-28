@@ -7,6 +7,7 @@ const ACC := Kit.ACC
 const GREEN := Kit.GREEN
 const RED := Color8(204, 62, 50)
 const GOLD := Kit.GOLD
+const Reticle := preload("res://scripts/ui/reticle.gd")
 const MONEY := Color8(240, 214, 146)
 const MAP_PAD := 70                # dark wood around the map picture (cells)
 const SQUASH := 0.731              # the camera looks down at 47 degrees: sin
@@ -459,6 +460,8 @@ func hub_interact(it: Dictionary) -> void:
 			_return_camp()
 		"plot":
 			plot_dialog(it.fac)
+		"range_table":
+			range_table_dialog()
 		"guard":
 			_guard_dialog()
 
@@ -515,6 +518,37 @@ func plot_dialog(fac: String) -> void:
 			toast("已取消追踪" if pinned else "已追踪%s Lv%d · 按 M 查看材料" % [fd.name, lv + 1]), true, GOLD])
 	opts.append(["离开", d.close, true])
 	d.set_content(fd.name + (" Lv%d" % lv if lv > 0 else "（未建造）"), body, opts)
+	_open_modal(d)
+
+
+## Range table: try any firearm for free; the test gun is taken back when the
+## player leaves the range zone (Raid.clear_range_test_weapon).
+func range_table_dialog() -> void:
+	var d := Dialog.new()
+	d.rect = Rect2(120, 36, 400, 300)
+	var cur := "空手"
+	if raid.range_test_weapon != "":
+		cur = Items.name_of(raid.range_test_weapon)
+	var body := "免费试用各种枪械，营地里子弹无限。\n离开靶场区域后测试武器自动收回，不会带走，也不会动你自己的装备。\n~当前测试武器：%s" % cur
+	var opts: Array = []
+	for id in Items.db:
+		if not Items.is_firearm(id):
+			continue
+		var def: Dictionary = Items.get_def(id)
+		var gid: String = id
+		var label := "%s   伤害 %d · 弹匣 %d · 弹种 %s" % [def.name, int(def.get("damage", 0)), int(def.get("mag", 0)), str(def.get("caliber", ""))]
+		opts.append([label, func():
+			if raid.equip_range_test_weapon(gid):
+				d.close()
+				toast("已装备测试武器：%s（离开靶场自动收回）" % Items.name_of(gid), 2.0)
+				Sfx.ui("click"), true])
+	if raid.range_test_weapon != "":
+		opts.append(["收回测试武器（还原自己的装备）", func():
+			raid.clear_range_test_weapon(true)
+			d.close()
+			toast("已收回测试武器", 1.5), true, GOLD])
+	opts.append(["离开", d.close, true])
+	d.set_content("靶场武器台", body, opts)
 	_open_modal(d)
 
 
@@ -1552,17 +1586,21 @@ func _draw_weapon(p: Player) -> void:
 		Kit.rim(cv, Vector2(474, 346.6), "卡壳 · 按 R 排除", RED, Kit.M, 0.0, true)
 	else:
 		Kit.text(cv, Vector2(474, 346.6), d.get("name", ""), DIM, Kit.S)
+	var infinite: bool = not d.get("melee", false) and raid.is_hub()
 	if d.get("melee", false):
 		var broken := Items.cond_of(git) <= 0.0
 		var action: String = {"knife": "前刺", "crowbar": "横甩", "hatchet": "下劈", "shovel": "前推"}.get(p.weapon.id, "近战")
 		Kit.text(cv, Vector2(626, 322), "已破损" if broken else action, RED if broken else ACC, Kit.L, 1.0, true)
 		Kit.text(cv, Vector2(626, 335.5), "回营维修" if broken else "左键 / V", DIM, Kit.S, 1.0)
 	else:
-		var am := str(p.weapon.ammo)
-		var rest := "/ %d" % raid.inv_count_caliber(d.get("caliber", ""))
-		var rw := Kit.width(rest, Kit.M)
-		Kit.text(cv, Vector2(626, 324), rest, DIM, Kit.M, 1.0)
-		Kit.text(cv, Vector2(622 - rw, 324), am, Color8(255, 240, 198) if p.weapon.ammo > 0 else RED, Kit.XL, 1.0, true)
+		if infinite:
+			Kit.text(cv, Vector2(626, 324), "∞", Color8(255, 240, 198), Kit.XL, 1.0, true)
+		else:
+			var am := str(p.weapon.ammo)
+			var rest := "/ %d" % raid.inv_count_caliber(d.get("caliber", ""))
+			var rw := Kit.width(rest, Kit.M)
+			Kit.text(cv, Vector2(626, 324), rest, DIM, Kit.M, 1.0)
+			Kit.text(cv, Vector2(622 - rw, 324), am, Color8(255, 240, 198) if p.weapon.ammo > 0 else RED, Kit.XL, 1.0, true)
 		Kit.text(cv, Vector2(626, 335.5), {"auto": "全自动", "semi": "半自动"}.get(p.weapon.mode(), "") + (" · %s" % _cal(d.get("caliber", ""))), DIM, Kit.S, 1.0)
 	var x := 626.0
 	if not git.is_empty():
@@ -1578,7 +1616,7 @@ func _draw_weapon(p: Player) -> void:
 	var mag: int = maxi(1, d.get("mag", 1))
 	var step := 164.0 / mag
 	for i in mag:
-		cv.draw_rect(Rect2(468 + i * step, 350.2, maxf(step - 0.67, step * 0.6), 1.8), Color8(240, 208, 124) if i < p.weapon.ammo else Color(1, 1, 1, 0.1))
+		cv.draw_rect(Rect2(468 + i * step, 350.2, maxf(step - 0.67, step * 0.6), 1.8), Color8(240, 208, 124) if infinite or i < p.weapon.ammo else Color(1, 1, 1, 0.1))
 
 
 func _cal(c: String) -> String:
@@ -1826,44 +1864,40 @@ func _find_ammo(cal: String) -> String:
 
 func _draw_crosshair(p: Player) -> void:
 	var m := Kit.snap(_aim_screen(p.aim_point))
-	if p.weapon and p.weapon.def.get("melee", false):
-		Kit.disc(cv, m, 1.7, Color(0, 0, 0, 0.65))
-		Kit.disc(cv, m, 1.0, ACC if knife else TXT)
-		return
-	var lw := Kit.hair(2.2)
-	var dist: float = (p.aim_point - p.muzzle_world()).length()
-	var spr := 2.0
-	if p.weapon:
-		spr = p.weapon.spread_deg(clamp(p.velocity.length() / 80.0, 0.0, 1.0), p.aiming)
-	var gap: float = clamp(tan(deg_to_rad(spr) * 0.5) * dist, 2.0, 40.0) + 2.0
-	var col := Color(0.96, 0.96, 0.9, 0.95)
-	var sh := Color(0, 0, 0, 0.6)
-	for v in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-		var a: Vector2 = m + v * gap
-		var b: Vector2 = m + v * (gap + 4)
-		cv.draw_line(a - v * 0.4, b + v * 0.4, sh, lw + 0.8)
-		cv.draw_line(a, b, col, lw)
-	Kit.disc(cv, m, 0.9, sh)
-	Kit.disc(cv, m, 0.55, col)
-	# hit marker: white tick, blue-grey on armour, bigger red cross on a kill
-	var hm_age := (Game.ms() - p.hitmark_ms) / 1000.0
-	var hm_dur := 0.45 if p.hitmark_kill else 0.22
-	if hm_age < hm_dur:
-		var hk := 1.0 - hm_age / hm_dur
-		var hc := Color(1, 1, 1, hk)
-		if p.hitmark_kill:
-			hc = Color(1.0, 0.27, 0.2, hk)
-		elif p.hitmark_armor:
-			hc = Color(0.62, 0.76, 1.0, hk)
-		var r0 := gap * 0.7 + 2.0
-		var r1 := r0 + (7.0 if p.hitmark_kill else 4.5)
-		for dv in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-			var dn: Vector2 = dv.normalized()
-			cv.draw_line(m + dn * r0, m + dn * r1, Color(0, 0, 0, 0.6 * hk), 2.2 if p.hitmark_kill else 1.6, true)
-			cv.draw_line(m + dn * r0, m + dn * r1, hc, 1.5 if p.hitmark_kill else 0.9, true)
+	var scr_h: float = 360.0 * Game.ui_scale
+	var now: int = Game.ms()
+	var ring := 5.0
+	if p.is_firearm_held():
+		# BF1 four-line hairline reticle (shared with ui/reticle.gd): hip fire
+		# opens the gap by real weapon spread, ADS pulls the ticks in around a
+		# tiny centre dot and the centre never moves. A shot kicks the gap open
+		# and back; the cursor reticle itself never changes colour.
+		var gap := p.reticle_radius()
+		var ak := smoothstep(0.0, 1.0, clampf(p.aim_k, 0.0, 1.0))
+		ring = gap + lerpf(4.0, 2.9, ak)
+		var kick := Reticle.fire_kick(p.reticle_kick_ms, now)
+		Reticle.draw_gun(cv, m, gap, p.aim_k, kick, Game.ui_scale, scr_h)
+	elif p.weapon and p.weapon.def.get("melee", false):
+		Reticle.draw_melee_dot(cv, m, ACC if knife else TXT, Game.ui_scale, scr_h)
+		ring = 4.0
+	else:
+		Reticle.draw_hands(cv, m, Game.ui_scale, scr_h)
+		ring = 3.5
+	# Per-hit-point yellow X marks: one at every actual impact point, so a
+	# shotgun hitting three enemies shows three marks even though the cursor
+	# stays on the unhit rear target. Drawn independent of the white reticle.
+	if raid.view3d:
+		for hm in p.hit_fx:
+			var age := float(now - int(hm.ms)) / 1000.0
+			if age >= Reticle.hit_seconds(bool(hm.kill)):
+				continue
+			var sp: Vector2 = raid.view3d.screen_of3(hm.p3)
+			if sp == Vector2.INF:
+				continue
+			Reticle.draw_hit_tick(cv, Kit.snap(sp), bool(hm.kill), age, Game.ui_scale, scr_h)
 	if p.weapon and p.weapon.is_reloading():
 		var k: float = 1.0 - p.weapon.reloading / max(0.01, p.weapon.reload_total)
-		cv.draw_arc(m, gap + 7, -PI / 2, -PI / 2 + TAU * k, 32, ACC, 1.0, true)
+		Reticle.draw_reload(cv, m, ring, k, Game.ui_scale, scr_h)
 
 
 const CORNERS: Array[Rect2] = [Rect2(8, 8, 196, 31), Rect2(548, 8, 84, 62), Rect2(8, 312, 180, 40), Rect2(468, 306, 164, 46)]

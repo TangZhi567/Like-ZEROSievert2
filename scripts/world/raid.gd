@@ -89,6 +89,21 @@ var ops: RaidOps = null            # doors, devices, power
 var story: RaidStory = null        # what the main line needs on this map
 var interacts: Array = []  # {kind, pos, label}
 var npcs: Array = []
+var training_targets: Array = []   # hub straw dummies: 1 melee + 3 range targets
+const TrainingTargetScript := preload("res://scripts/entities/training_target.gd")
+const HUB_TRAINING := [
+	{"kind": "melee", "pos": Vector2(296, 252), "yaw": 1.16},
+	{"kind": "range", "pos": Vector2(136, 232), "yaw": PI * 0.5},
+	{"kind": "range", "pos": Vector2(136, 252), "yaw": PI * 0.5},
+	{"kind": "range", "pos": Vector2(136, 272), "yaw": PI * 0.5},
+]
+# The shooting range is the old wood yard between the warehouse and the institute.
+# Test weapons come from the table inside it and are taken back as soon as the player steps out.
+const RANGE_ZONE := Rect2(112, 208, 152, 80)
+const RANGE_TABLE_POS := Vector2(248, 264)
+const RANGE_TABLE_INTERACT := Vector2(234, 264)
+var range_test_weapon := ""
+var range_test_slot := -1
 var noise_mul := 1.0
 var enemy_sight := 360.0
 var rain: Rain = null
@@ -147,6 +162,8 @@ func _ready() -> void:
 	world = Node2D.new()
 	world.y_sort_enabled = true
 	add_child(world)
+	if mode == "hub" and not title_mode:
+		_build_training_range()
 	_build_walls()
 	_build_props()
 	_build_containers()
@@ -303,6 +320,7 @@ func _build_walls() -> void:
 	add_child(walls_body)
 	# windows and fences stop people, not bullets or eyes
 	var open_body := _static_body(Actor.LAYER_SOLID)
+	open_body.set_meta("transparent", true)      # windows, fences, gates, water: see-through, never a bullet surface
 	add_child(open_body)
 	if is_hub():
 		# The navigation border does not provide physics for walkers or bikes.
@@ -321,6 +339,14 @@ func _build_walls() -> void:
 				for i in int(w / 8):
 					var x := -w / 2 + i * 8
 					rail.draw_line(Vector2(x, -10), Vector2(x + 4, -15), Color("954831"), 3.0))
+	else:
+		# The navigation border does not provide physics for walkers or bikes:
+		# ring every raid map with a solid edge so neither the player nor AI can walk out into the void.
+		var extent := Vector2(map.px_size())
+		_rect_collider(walls_body, Vector2(-C, extent.y * 0.5), Vector2(C * 2, extent.y + C * 4), "none")
+		_rect_collider(walls_body, Vector2(extent.x + C, extent.y * 0.5), Vector2(C * 2, extent.y + C * 4), "none")
+		_rect_collider(walls_body, Vector2(extent.x * 0.5, -C), Vector2(extent.x + C * 4, C * 2), "none")
+		_rect_collider(walls_body, Vector2(extent.x * 0.5, extent.y + C), Vector2(extent.x + C * 4, C * 2), "none")
 	# Solid navigation flags alone do not stop a CharacterBody2D from walking over a lake.
 	if map.places.has("boathouse"):
 		for y in map.ch:
@@ -342,7 +368,7 @@ func _build_walls() -> void:
 		var db := _static_body(Actor.LAYER_SOLID | Actor.LAYER_BULLET | Actor.LAYER_VISION)
 		add_child(db)
 		for c in d.cells:
-			_rect_collider(db, map.cell_center(c), Vector2(C, C), "metal")
+			_rect_collider(db, map.cell_center(c), Vector2(C, C), "metal", 2.2)
 		door_bodies[d.id] = db
 	var wall_shadow := Node2D.new()
 	wall_shadow.z_index = -8
@@ -391,6 +417,74 @@ func _add_prop(tex_name: String, pos: Vector2) -> Prop:
 	return p
 
 
+## Hub training ground: the shooting range sits in the open wood yard shown by the
+## user (between the warehouse and the institute). Three live straw targets stand
+## along its west side, the weapon table is at the south-east corner, and the old
+## objects of the south range plus the melee dummy are cleared out of the way.
+func _build_training_range() -> void:
+	# 1. move the old south-range scenery and the yard clutter out of the new range.
+	var stage := {Vector2(104, 408): Vector2(400, 376), Vector2(216, 432): Vector2(424, 384),
+		Vector2(232, 424): Vector2(440, 384), Vector2(312, 424): Vector2(408, 408),
+		Vector2(152, 264): Vector2(296, 264), Vector2(136, 216): Vector2(296, 232)}
+	for pr in map.props:
+		var pp: Vector2 = pr.get("pos", Vector2.ZERO)
+		if pr.get("kind", "") == "model" and str(pr.get("m", "")) == "dummy":
+			map.set_solid(map.cell_of(pp), false)
+			continue
+		for old_pos in stage:
+			if pp.distance_to(old_pos) < 3.0 and _prop_is_range_clutter(pr, old_pos):
+				_move_prop(pr, stage[old_pos])
+				break
+	var keep: Array = []
+	for pr in map.props:
+		if pr.kind == "model" and str(pr.get("m", "")) == "dummy":
+			continue
+		keep.append(pr)
+	map.props = keep
+	training_targets.clear()
+	# 2. weapon table at the south-east corner (2x1 footprint)
+	var tc := map.cell_of(RANGE_TABLE_POS)
+	for dx in 2:
+		map.set_solid(Vector2i(tc.x + dx, tc.y), true)
+	map.props.append({"kind": "model", "m": "camptable", "pos": RANGE_TABLE_POS.round(), "rot": 0, "size": Vector2i(2, 1)})
+	interacts.append({"kind": "range_table", "pos": RANGE_TABLE_INTERACT, "label": "靶场武器台"})
+	# a warm work-light over the range so the straw targets read in the dusk
+	map.lights.append({"pos": Vector2(200, 244), "color": Color(1.0, 0.76, 0.46), "energy": 0.95, "radius": 125.0, "flicker": true, "h": 1.5})
+	for it in HUB_TRAINING:
+		var pos: Vector2 = it.pos
+		var t = TrainingTargetScript.new()
+		t.setup_target(self, str(it.kind), float(it.yaw))
+		t.position = pos.round()
+		world.add_child(t)
+		training_targets.append(t)
+
+
+func _prop_is_range_clutter(pr: Dictionary, old_pos: Vector2) -> bool:
+	if pr.get("kind", "") == "hay":
+		return true
+	if pr.get("kind", "") == "model" and str(pr.get("m", "")) in ["sandbag", "ammobox", "firebarrel", "stump", "jerry"]:
+		return true
+	return false
+
+
+## Move a map prop to a new centre, keeping its old cells walkable and blocking its
+## new footprint (models only: hay is flat scenery without a solid cell).
+func _move_prop(pr: Dictionary, new_center: Vector2) -> void:
+	if pr.get("kind", "") == "model":
+		var sz: Vector2i = pr.get("size", Vector2i(1, 1))
+		var old_tl := Vector2i(floori((pr.pos.x - sz.x * 0.5 * C) / C), floori((pr.pos.y - sz.y * 0.5 * C) / C))
+		for dy in sz.y:
+			for dx in sz.x:
+				map.set_solid(Vector2i(old_tl.x + dx, old_tl.y + dy), false)
+		pr["pos"] = new_center.round()
+		var new_tl := Vector2i(floori((pr.pos.x - sz.x * 0.5 * C) / C), floori((pr.pos.y - sz.y * 0.5 * C) / C))
+		for dy in sz.y:
+			for dx in sz.x:
+				map.set_solid(Vector2i(new_tl.x + dx, new_tl.y + dy), true)
+	else:
+		pr["pos"] = new_center.round()
+
+
 func _build_props() -> void:
 	var trunks := _static_body(Actor.LAYER_SOLID | Actor.LAYER_BULLET)
 	add_child(trunks)
@@ -400,6 +494,7 @@ func _build_props() -> void:
 	var low := _static_body(Actor.LAYER_SOLID)       # furniture one shoots over
 	add_child(low)
 	var cloth := _static_body(Actor.LAYER_SOLID | Actor.LAYER_VISION)
+	cloth.set_meta("transparent", true)          # tents, bivouacs, screens: open frames, bullets fly through
 	add_child(cloth)
 	for pr in map.props:
 		if pr.get("outside", false):
@@ -409,17 +504,23 @@ func _build_props() -> void:
 				var inf: Array = Models3D.INFO[pr.m]
 				if int(inf[2]) == 0:
 					continue
-				var bd: StaticBody2D = [null, low, trunks, tall, cloth][int(inf[2])]
+				var tier := int(inf[2])
+				var bd: StaticBody2D = [null, low, trunks, tall, cloth][tier]
+				var top := 2.6 if tier == 3 else 1.6
+				var transparent := tier == 4 or str(pr.m) == "laundry"   # open shelter / clothesline: see-through
 				if inf.size() > 4:      # a pole: much thinner than its cell
 					var pcs := CollisionShape2D.new()
 					var pc := CircleShape2D.new()
 					pc.radius = float(inf[4])
 					pcs.shape = pc
 					pcs.set_meta("mat", inf[3])
+					pcs.set_meta("top", 2.6)
 					pcs.position = pr.pos
+					if transparent:
+						pcs.set_meta("transparent", true)
 					bd.add_child(pcs)
 				else:
-					_rect_collider(bd, pr.pos, Vector2(pr.size) * C - Vector2(3, 3), inf[3])
+					_rect_collider(bd, pr.pos, Vector2(pr.size) * C - Vector2(3, 3), inf[3], top, transparent)
 			"person":
 				if float(pr.h) < 1.0:
 					var ps := CollisionShape2D.new()
@@ -434,6 +535,7 @@ func _build_props() -> void:
 				bc.radius = 4.0
 				bcs.shape = bc
 				bcs.set_meta("mat", "wood")
+				bcs.set_meta("top", 3.0)
 				bcs.position = pr.pos
 				trunks.add_child(bcs)
 			"tree":
@@ -447,6 +549,7 @@ func _build_props() -> void:
 				c.radius = 4.0 + pr.size
 				cs.shape = c
 				cs.set_meta("mat", "wood")
+				cs.set_meta("top", 4.0)
 				cs.position = pr.pos
 				trunks.add_child(cs)
 			"bush":
@@ -454,41 +557,42 @@ func _build_props() -> void:
 				bush_grid[map.cell_of(pr.pos)] = pr.pos
 			"barrel":
 				_add_prop(pr.sprite, pr.pos)
-				_rect_collider(trunks, pr.pos + Vector2(0, -3), Vector2(16, 10), "metal")
+				_rect_collider(trunks, pr.pos + Vector2(0, -3), Vector2(16, 10), "metal", 1.0)
 			"static":
 				_add_prop(pr.sprite, pr.pos)
-				_rect_collider(trunks, pr.pos + Vector2(0, -2), pr.col, {"sandbags": "sand", "logpile": "wood"}.get(str(pr.sprite), "metal"))
+				_rect_collider(trunks, pr.pos + Vector2(0, -2), pr.col, {"sandbags": "sand", "logpile": "wood"}.get(str(pr.sprite), "metal"), 1.2)
 			"crate_static":
 				_add_prop("crate", pr.pos + Vector2(0, 6))
-				_rect_collider(trunks, pr.pos, Vector2(20, 12), "wood")
+				_rect_collider(trunks, pr.pos, Vector2(20, 12), "wood", 0.8)
 			"hay":
-				_rect_collider(trunks, pr.pos, Vector2(14, 12), "wood")
+				_rect_collider(trunks, pr.pos, Vector2(14, 12), "wood", 0.8)
 				_add_prop("logpile", pr.pos).scale = Vector2(0.4, 0.8)
 			"tractor":
-				_rect_collider(trunks, pr.pos, Vector2(44, 16), "metal")
+				_rect_collider(trunks, pr.pos, Vector2(44, 16), "metal", 1.8)
 				_add_prop("car_wreck", pr.pos)
 			"deadtree":
-				_rect_collider(trunks, pr.pos, Vector2(6, 6), "wood")
+				_rect_collider(trunks, pr.pos, Vector2(6, 6), "wood", 2.6)
 			"post":            # lamps (LampPlan)
 				var lcs := CollisionShape2D.new()
 				var lc := CircleShape2D.new()
 				lc.radius = pr.r
 				lcs.shape = lc
 				lcs.set_meta("mat", "wood" if pr.r < 4.5 else "metal")
+				lcs.set_meta("top", 2.6)
 				lcs.position = pr.pos
 				trunks.add_child(lcs)
 			"mast":
-				_rect_collider(trunks, pr.pos, Vector2(28, 28), "metal")
+				_rect_collider(trunks, pr.pos, Vector2(28, 28), "metal", 3.2)
 				_add_prop("barrel_rust", pr.pos)
 			"relaybox":
-				_rect_collider(trunks, pr.pos, Vector2(14, 10), "metal")
+				_rect_collider(trunks, pr.pos, Vector2(14, 10), "metal", 1.2)
 			"watertower":
-				_rect_collider(trunks, pr.pos, Vector2(28, 28), "metal")
+				_rect_collider(trunks, pr.pos, Vector2(28, 28), "metal", 4.0)
 			"boxcar":
-				_rect_collider(tall, pr.pos, Vector2(float(pr.len) * C, 30), "metal")
+				_rect_collider(tall, pr.pos, Vector2(float(pr.len) * C, 30), "metal", 2.8)
 			"facility":
 				var fr: Rect2i = pr.rect
-				_rect_collider(trunks, (Vector2(fr.position) + Vector2(fr.size) * 0.5) * C, Vector2(fr.size) * C)
+				_rect_collider(trunks, (Vector2(fr.position) + Vector2(fr.size) * 0.5) * C, Vector2(fr.size) * C, "concrete", 2.6)
 				_fac_sound(pr)
 				# flat 2D stand-in (the 3D view builds real models)
 				var fn := Node2D.new()
@@ -532,7 +636,7 @@ func _build_props() -> void:
 				fl.modulate = Color(1.8, 1.6, 1.3)
 				fl.z_index = 1
 				world.add_child(fl)
-				_rect_collider(trunks, pr.pos, Vector2(18, 10), "wood")
+				_rect_collider(trunks, pr.pos, Vector2(18, 10), "wood", 0.5)
 			"log":
 				var lg := Node2D.new()
 				lg.position = pr.pos
@@ -546,15 +650,21 @@ func _build_props() -> void:
 
 
 ## mat: what a bullet hitting it looks / sounds like ("metal", "wood", "sand"; "" = walls lookup).
-func _rect_collider(body: StaticBody2D, center: Vector2, size: Vector2, mat := "") -> void:
+## top: how tall the shape stands (m), used when the crosshair picks the thing under the cursor.
+func _rect_collider(body: StaticBody2D, center: Vector2, size: Vector2, mat := "", top := -1.0, transparent := false) -> CollisionShape2D:
 	var cs := CollisionShape2D.new()
 	if mat != "":
 		cs.set_meta("mat", mat)
+	if top > 0.0:
+		cs.set_meta("top", top)
+	if transparent:
+		cs.set_meta("transparent", true)
 	var rs := RectangleShape2D.new()
 	rs.size = size
 	cs.shape = rs
 	cs.position = center
 	body.add_child(cs)
+	return cs
 
 
 func _build_containers() -> void:
@@ -947,6 +1057,18 @@ func sync_player_from_gear() -> void:
 	player.slots = ids
 	player.slot_mods = [Gunsmith.mods_of(Game.gear.w0).duplicate(), Gunsmith.mods_of(Game.gear.w1).duplicate()]
 	player.slot_ammo = [int(Game.gear.w0.get("data", {}).get("ammo", 0)), int(Game.gear.w1.get("data", {}).get("ammo", 0))]
+	# A range test weapon lives only in the player's hand: keep it while re-syncing
+	# (inventory close, repairs, etc.) without ever writing it into Game.gear.
+	if range_test_weapon != "" and range_test_slot >= 0 and range_test_slot < 2:
+		var def := Items.get_def(range_test_weapon)
+		if Items.is_firearm(range_test_weapon):
+			ids[range_test_slot] = range_test_weapon
+			player.slot_mods[range_test_slot] = {}
+			player.slot_ammo[range_test_slot] = int(def.get("mag", 0))
+			player.slot_i = range_test_slot
+		else:
+			range_test_weapon = ""
+			range_test_slot = -1
 	if ids[player.slot_i] == "":
 		player.slot_i = 0 if ids[0] != "" else 1
 	var want: String = ids[player.slot_i]
@@ -968,9 +1090,51 @@ func sync_gear_from_player() -> void:
 	for i in 2:
 		var it: Dictionary = Game.gear["w%d" % i]
 		if not it.is_empty():
+			if i == range_test_slot and range_test_weapon != "":
+				continue      # never leak the test gun's ammo into the real loadout
 			it.data["ammo"] = player.slot_ammo[i]
 	if not Game.gear.armor.is_empty() and not player.armor.is_empty():
 		Game.gear.armor.data["durability"] = player.armor.durability
+
+
+## Equip a free shooting-range test weapon in the player's current slot. It never
+## enters Game.gear; stepping outside RANGE_ZONE takes it back and restores the
+## real loadout from Game.gear.
+func equip_range_test_weapon(id: String) -> bool:
+	if not Items.is_firearm(id):
+		return false
+	if range_test_weapon != "":
+		# clear any previous test gun first so only one slot is ever borrowed
+		var saved_slot := range_test_slot
+		range_test_weapon = ""
+		range_test_slot = -1
+		sync_player_from_gear()
+		player.slot_i = saved_slot if saved_slot >= 0 else 0
+	range_test_slot = player.slot_i
+	range_test_weapon = id
+	sync_player_from_gear()
+	if player.weapon:
+		player.weapon.ammo = int(player.weapon.def.get("mag", 0))
+		player.weapon.trigger_was_down = false
+		player.weapon.cooldown = 0.0
+	Sfx.play("equip", player.global_position, -6.0)
+	return true
+
+
+func clear_range_test_weapon(silent := false) -> void:
+	if range_test_weapon == "":
+		return
+	range_test_weapon = ""
+	range_test_slot = -1
+	if player != null:
+		sync_player_from_gear()
+		if hud != null and not silent and mode == "hub":
+			hud.toast("已离开靶场，测试武器已收回", 1.8)
+
+
+func _tick_range_zone() -> void:
+	if range_test_weapon != "" and player != null and not RANGE_ZONE.has_point(player.global_position):
+		clear_range_test_weapon()
 
 
 func _spawn_npcs() -> void:
@@ -1257,6 +1421,8 @@ func _process(delta: float) -> void:
 		_update_extract(delta)
 		if raid_time > time_limit and not player.dead:
 			player.die(null)
+	elif is_hub() and not title_mode:
+		_tick_range_zone()
 	t0 = _p("extract", t0)
 	_update_vision()
 	t0 = _p("vision", t0)

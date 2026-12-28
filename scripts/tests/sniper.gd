@@ -10,6 +10,12 @@ func _scene_raid() -> Raid:
 	return null
 
 
+func _clear_fire(r: Raid, a: Vector2, b: Vector2, sn: Raider) -> bool:
+	var q := PhysicsRayQueryParameters2D.create(a, b, Actor.LAYER_BULLET)
+	q.exclude = [sn.get_rid(), r.player.get_rid()]
+	return r.get_world_2d().direct_space_state.intersect_ray(q).is_empty()
+
+
 func run() -> void:
 	Game.raid_tod = "dusk"
 	Game.raid_rain = false
@@ -30,14 +36,22 @@ func run() -> void:
 	if sn == null:
 		AutoTest.finish(1)
 		return
-	# stand ~300 px away in the open, in his line of sight
+	# tree trunks block bullets but not sight; clear them so the test does not depend on
+	# random prop placement around the sniper's compound.
+	for c in r.get_children():
+		if c is StaticBody2D and c.collision_layer == (Actor.LAYER_SOLID | Actor.LAYER_BULLET):
+			c.collision_layer = Actor.LAYER_SOLID
+	# stand in the open, in his line of sight and with no bullet blocker (e.g. tree trunk) between
 	var spot := sn.global_position
-	for i in 36:
-		# prefer standing west of him (he then shows on screen, right of the player)
-		var ang := PI + (1.0 if i % 2 == 0 else -1.0) * float(i / 2) * TAU / 36.0
-		var p: Vector2 = sn.global_position + Vector2.from_angle(ang) * 240.0
-		if not r.map.is_solid(r.map.cell_of(p)) and r.line_of_sight(p + Vector2(0, -8), sn.global_position + Vector2(0, -8)):
-			spot = p
+	for rad in [240.0, 200.0, 160.0, 280.0]:
+		for i in 36:
+			# prefer standing west of him (he then shows on screen, right of the player)
+			var ang := PI + (1.0 if i % 2 == 0 else -1.0) * float(i / 2) * TAU / 36.0
+			var p: Vector2 = sn.global_position + Vector2.from_angle(ang) * rad
+			if not r.map.is_solid(r.map.cell_of(p)) and r.line_of_sight(p + Vector2(0, -8), sn.global_position + Vector2(0, -8)) and _clear_fire(r, p + Vector2(0, -8), sn.global_position + Vector2(0, -8), sn):
+				spot = p
+				break
+		if spot != sn.global_position:
 			break
 	r.player.global_position = spot
 	r.player.hp = 99999.0
