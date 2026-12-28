@@ -7,7 +7,7 @@
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $env:TEMP -or -not (Test-Path $env:TEMP)) { throw "TEMP is not set" }
 $Work = Join-Path $env:TEMP "greypine_pack"
-$Godot = if ($env:GREYPINE_GODOT) { $env:GREYPINE_GODOT } else { "D:\soft\Godot\Godot_v4.6.2-stable_win64\Godot_v4.6.2-stable_win64.exe" }
+$Godot = if ($env:GREYPINE_GODOT) { $env:GREYPINE_GODOT } else { "D:\soft\Godot\Godot_v4.8-stable_win64\Godot_v4.8-stable_win64.exe" }
 $Template = "windows_release_x86_64.exe"
 $Preset = "Windows"
 New-Item -ItemType Directory -Force "$Work\logs" | Out-Null
