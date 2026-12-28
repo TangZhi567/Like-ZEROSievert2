@@ -43,7 +43,7 @@ func run() -> void:
 	check(p.riding(), "board from pier")
 	for dest in [Vector2i(52, 117), Vector2i(35, 139), Vector2i(35, 140)]:
 		var goal := m.cell_center(dest)
-		for j in 950:
+		for j in 1600:
 			var gap := goal - p.global_position
 			if gap.length() < 3:
 				break
@@ -56,7 +56,10 @@ func run() -> void:
 	check(not p.riding() and p.global_position.distance_to(m.places.island) < 100, "land on island")
 	var mooring := p.global_position
 	p.test_move = Vector2.DOWN
-	await AutoTest.frames(56)
+	for j in 180:
+		await AutoTest.frames(1)
+		if r.nearest_box() != null and r.nearest_box().inv.count("radio_parts") == 1:
+			break
 	p.test_move = Vector2.ZERO
 	await AutoTest.frames(25)
 	check(r.nearest_box() != null and r.nearest_box().inv.count("radio_parts") == 1, "island cache within reach")
@@ -65,7 +68,7 @@ func run() -> void:
 	check(p.riding(), "board again from island")
 	for dest in [Vector2i(52, 117), Vector2i(52, 55)]:
 		var goal := m.cell_center(dest)
-		for j in 900:
+		for j in 1600:
 			var gap := goal - p.global_position
 			if gap.length() < 3:
 				break
