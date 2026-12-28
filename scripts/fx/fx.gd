@@ -221,6 +221,11 @@ func _light(pos: Vector2, col: Color, energy: float, dur: float, scale_ := 1.6) 
 func muzzle(pos: Vector2, dir: Vector2, big := 1.0, src: Node = null) -> void:
 	flashes.append({"pos": pos, "dir": dir, "t": 0.05, "size": 4.0 * big, "src": src})
 	_light(pos, Color(1.0, 0.78, 0.42), 1.5 * big, 0.06, 1.2 + big * 0.5)
+	var raid := get_parent()
+	if raid != null and ("view3d" in raid) and raid.view3d != null:
+		# The 3D view has its own full muzzle blast (Fx3D.muzzle_burst): forward/side
+		# tongues, gas, smoke, sparks and a real OmniLight. No 2D smoke doubled on top.
+		return
 	for i in int(4 * big):
 		var v := dir.rotated(randf_range(-0.5, 0.5)) * randf_range(30, 90)
 		_add(pos, v, 2.0, 0.0, randf_range(0.25, 0.5), Color(0.75, 0.75, 0.72, 0.5), randf_range(1.0, 2.0), F_FADE | F_GROW)
@@ -288,6 +293,18 @@ func puff(pos: Vector2, normal: Vector2, col: Color) -> void:
 	for i in 5:
 		var v := normal.rotated(randf_range(-0.8, 0.8)) * randf_range(10, 45)
 		_add(pos + normal * 2.0, v, 2.0, randf_range(2, 10), randf_range(0.6, 1.0), col, randf_range(3.0, 4.5), F_FADE | F_GROW)
+
+
+## Bullet hitting the ground: dirt dust, crumbs kicked up and a low puff of dust at ground level.
+func ground_hit(pos: Vector2, col := Color(0.55, 0.47, 0.36), n := 6) -> void:
+	cur_h = 0.0
+	for i in n:
+		var v := Vector2.RIGHT.rotated(randf() * TAU) * randf_range(30, 110)
+		_add(pos, v, 1.0, randf_range(35, 85), randf_range(0.35, 0.7), col.darkened(randf() * 0.25), randf_range(1.5, 2.3), F_GRAV | F_FADE)
+	for i in 4:
+		var v := Vector2.RIGHT.rotated(randf() * TAU) * randf_range(8, 30)
+		_add(pos, v, 0.5, randf_range(8, 20), randf_range(0.45, 0.8), Color(col.r, col.g, col.b, 0.42), randf_range(2.6, 4.0), F_FADE | F_GROW)
+	cur_h = 10.0
 
 
 func dust(pos: Vector2, n := 2, col := Color(0.55, 0.5, 0.4, 0.5)) -> void:
