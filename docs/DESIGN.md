@@ -18,7 +18,7 @@ text, art or music.
 - Priority when in conflict: **feel & visual polish** over breadth of systems.
 - Gameplay stays a 2D top-down simulation; the 3D view mirrors it (see PROGRESS.md "3D view").
 - Systems: skill tree + weapon attachments, base building in the camp, large seamless maps with a dynamic world. No co-op.
-- Engine: Godot 4.6.2 (D:\soft\Godot\Godot_v4.6.2-stable_win64\), GDScript, Forward+.
+- Engine: Godot 4.8 (D:\soft\Godot\Godot_v4.8-stable_win64\), GDScript, Forward+.
 
 ### Camp building (M10, built)
 The camp has fixed plots (staked construction sites). Facilities cost money + scavenged materials and
