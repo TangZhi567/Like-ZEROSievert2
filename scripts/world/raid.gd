@@ -1219,6 +1219,8 @@ func field_action(key: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if Game.quitting:          # streams and audio players are torn down before the tree quits
+		return
 	var t0 := Time.get_ticks_usec()
 	_sort_enemies()
 	state_t += delta
