@@ -599,6 +599,8 @@ func _land() -> void:
 	var rs := RectangleShape2D.new()
 	rs.size = Vector2(18, 14)
 	cs.shape = rs
+	cs.set_meta("mat", "wood")
+	cs.set_meta("top", 1.1)
 	body.position = pos
 	body.add_child(cs)
 	raid.add_child(body)
