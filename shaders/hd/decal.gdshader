@@ -19,6 +19,17 @@ void vertex() {
 	vec2 q = o.xz - MODEL_MATRIX[2].xz / max(length(MODEL_MATRIX[2].xyz), 1e-4) * 0.25;
 	ivec2 sz = textureSize(cut_tex, 0);
 	float k = texelFetch(cut_tex, clamp(ivec2(floor(q)), ivec2(0), sz - 1), 0).r;
+	if (abs(MODEL_MATRIX[2].y) > 0.5 && o.y > 2.0) {
+		// Horizontal top decals (roof eave lips / wall tops) sit on or outside the wall cell edge;
+		// look at the surrounding cell block so the hole goes down with a lowered wall instead of floating.
+		vec2 qc = floor(o.xz);
+		for (int dx = -1; dx <= 1; dx++) {
+			for (int dz = -1; dz <= 1; dz++) {
+				float kn = texelFetch(cut_tex, clamp(ivec2(qc + vec2(float(dx), float(dz))), ivec2(0), sz - 1), 0).r;
+				k = max(k, kn);
+			}
+		}
+	}
 	gone = o.y > 0.3 && k > 0.0 && o.y > mix(2.6, CUT_H, k) ? 1.0 : 0.0;
 }
 
